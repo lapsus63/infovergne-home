@@ -1,11 +1,10 @@
-
 ## 📋 PLAN DE REFACTORING : Déplacer la logique métier du Frontend vers le Backend Spring Boot
 
 🎯 OBJECTIF
 
 Éliminer l'accès direct à PostgreSQL depuis les Server Functions TanStack Start et centraliser toute la logique métier dans le backend Spring Boot. Le frontend ne doit contenir que la présentation et les appels API REST.
 
-----
+---
 
 ### 📊 ÉTAT ACTUEL (Problématique)
 
@@ -28,7 +27,7 @@ Problèmes identifiés
 4. Maintenance : Modifications nécessaires à deux endroits
 5. Tests : Impossible de tester la logique métier sans le frontend
 
-----
+---
 
 🎯 ARCHITECTURE CIBLE
 
@@ -44,7 +43,7 @@ Frontend (TanStack Start)
 │                              └── Repositories ──► PostgreSQL
 ```
 
-----
+---
 
 ### 📝 PLAN D'IMPLÉMENTATION
 
@@ -72,7 +71,7 @@ Dans src/routes/admin.tsx :
 - Limitation taille fichiers (400Ko pour images)
 - Génération automatique des write_roles basés sur le slug
 
-----
+---
 
 PHASE 2 : Créer les endpoints REST manquants dans Spring Boot
 
@@ -87,13 +86,13 @@ public class AdminSpaceController {
 
       @PostMapping
       public ResponseEntity<Space> createSpace(@Valid @RequestBody CreateSpaceRequest request);
-      
+
       @PutMapping("/{id}")
       public ResponseEntity<Space> updateSpace(@PathVariable String id, @Valid @RequestBody UpdateSpaceRequest request);
-      
+
       @DeleteMapping("/{id}")
       public ResponseEntity<DeleteSpaceResponse> deleteSpace(@PathVariable String id);
-      
+
       @GetMapping("/{id}/deletion-impact")
       public ResponseEntity<DeletionImpact> getDeletionImpact(@PathVariable String id);
 }
@@ -119,15 +118,15 @@ public class AdminDocController {
       @PostMapping
       @PreAuthorize("@docSecurity.canWriteSpace(#request.spaceSlug)")
       public ResponseEntity<Doc> createDoc(@Valid @RequestBody CreateDocRequest request);
-      
+
       @PutMapping("/{id}")
       @PreAuthorize("@docSecurity.canEditDoc(#id)")
       public ResponseEntity<Doc> updateDoc(@PathVariable String id, @Valid @RequestBody UpdateDocRequest request);
-      
+
       @DeleteMapping("/{id}")
       @PreAuthorize("@docSecurity.canEditDoc(#id)")
       public ResponseEntity<Void> deleteDoc(@PathVariable String id);
-      
+
       @PostMapping("/preview")
       public ResponseEntity<PreviewResponse> previewMarkdown(@RequestBody PreviewRequest request);
 }
@@ -152,10 +151,10 @@ public class AdminAppController {
 
       @PostMapping
       public ResponseEntity<AppEntry> createApp(@Valid @RequestBody CreateAppRequest request);
-      
+
       @PutMapping("/{id}")
       public ResponseEntity<AppEntry> updateApp(@PathVariable String id, @Valid @RequestBody UpdateAppRequest request);
-      
+
       @DeleteMapping("/{id}")
       public ResponseEntity<Void> deleteApp(@PathVariable String id);
 }
@@ -181,13 +180,13 @@ public class AdminCategoryController {
 
       @GetMapping
       public ResponseEntity<List<CategoryWithCounts>> listCategories();
-      
+
       @PostMapping
       public ResponseEntity<Category> createCategory(@Valid @RequestBody CreateCategoryRequest request);
-      
+
       @PutMapping("/{id}")
       public ResponseEntity<Category> updateCategory(@PathVariable String id, @Valid @RequestBody UpdateCategoryRequest request);
-      
+
       @DeleteMapping("/{id}")
       public ResponseEntity<Void> deleteCategory(@PathVariable String id);
 }
@@ -212,7 +211,7 @@ public class AdminFavoriteController {
 
       @GetMapping
       public ResponseEntity<List<Favorite>> listPublicFavorites();
-      
+
       @PutMapping
       public ResponseEntity<List<Favorite>> savePublicFavorites(@Valid @RequestBody List<CreateFavoriteRequest> request);
 }
@@ -236,7 +235,7 @@ public class AdminMediaController {
       @PostMapping
       @PreAuthorize("isAuthenticated()")
       public ResponseEntity<MediaItem> uploadMedia(@Valid @RequestBody CreateMediaRequest request);
-      
+
       @DeleteMapping("/{id}")
       @PreAuthorize("isAuthenticated()")
       public ResponseEntity<Void> deleteMedia(@PathVariable String id);
@@ -261,7 +260,7 @@ public class AdminSettingsController {
 
       @GetMapping
       public ResponseEntity<SiteSettings> getSettings();
-      
+
       @PutMapping
       public ResponseEntity<SiteSettings> saveSettings(@Valid @RequestBody UpdateSettingsRequest request);
 }
@@ -284,7 +283,7 @@ public class ContentController {
 
       @GetMapping("/memo")
       public ResponseEntity<MemoResponse> getMemo();
-      
+
       @GetMapping("/spaces/{slug}/nav")
       public ResponseEntity<SpaceNavResponse> getSpaceNav(@PathVariable String slug);
 }
@@ -309,13 +308,13 @@ public class RSSController {
 
       @GetMapping(value = "/rss.xml", produces = "application/rss+xml")
       public ResponseEntity<String> globalRss();
-      
+
       @GetMapping(value = "/{spaceSlug}/rss.xml", produces = "application/rss+xml")
       public ResponseEntity<String> spaceRss(@PathVariable String spaceSlug);
 }
 ```
 
-----
+---
 
 PHASE 3 : Créer les DTOs et Validators
 
@@ -388,7 +387,7 @@ throw new ValidationException(
 }
 ```
 
-----
+---
 
 PHASE 4 : Implémenter les Services avec logique métier
 
@@ -407,14 +406,14 @@ public class SpaceService {
           // 5. Sauvegarder en base
           // 6. Logger l'audit
       }
-      
+
       public DeletionImpact getDeletionImpact(String spaceId) {
           // 1. Récupérer l'espace
           // 2. Compter les docs liés
           // 3. Compter les docs publiés
           // 4. Retourner impact
       }
-      
+
       public void deleteSpace(String spaceId, String userId) {
           // 1. Supprimer docs en cascade
           // 2. Supprimer l'espace
@@ -437,7 +436,7 @@ public class DocService {
           // 4. Sauvegarder en base
           // 5. Logger l'audit
       }
-      
+
       public Doc updateDoc(String id, UpdateDocRequest request, String userId) {
           // 1. Récupérer doc existant
           // 2. Vérifier droits d'écriture
@@ -446,7 +445,7 @@ public class DocService {
           // 5. Sauvegarder
           // 6. Logger l'audit
       }
-      
+
       public String previewMarkdown(String body) {
           // 1. Render markdown → HTML
           // 2. Sanitize HTML
@@ -468,20 +467,20 @@ public class CategoryService {
           // 3. Sauvegarder
           // 4. Logger l'audit
       }
-      
+
       public Category updateCategory(String id, UpdateCategoryRequest request, String userId) {
           // 1. Récupérer catégorie existante
           // 2. Si nom change, mettre à jour apps/favoris en cascade
           // 3. Sauvegarder
           // 4. Logger l'audit
       }
-      
+
       public void deleteCategory(String id, String userId) {
           // 1. Vérifier qu'elle n'est pas utilisée
           // 2. Supprimer
           // 3. Logger l'audit
       }
-      
+
       public List<CategoryWithCounts> listWithCounts() {
           // 1. Récupérer toutes les catégories
           // 2. Joindre avec comptes apps/favoris
@@ -490,7 +489,7 @@ public class CategoryService {
 }
 ```
 
-----
+---
 
 PHASE 5 : Refactorer le Frontend
 
@@ -521,7 +520,7 @@ headers: {
           const error = await response.json();
           throw new Error(error.message || 'API Error');
       }
-      
+
       return response.json();
 }
 ```
@@ -540,12 +539,12 @@ body: JSON.stringify(data),
               method: 'PUT',
               body: JSON.stringify(data),
           }),
-      
+
       delete: (id: string) =>
           fetchWithAuth<void>(`/admin/spaces/${id}`, {
               method: 'DELETE',
           }),
-      
+
       getDeletionImpact: (id: string) =>
           fetchWithAuth<DeletionImpact>(`/admin/spaces/${id}/deletion-impact`),
 };
@@ -564,29 +563,29 @@ body: JSON.stringify(data),
 ```javascript
 // Avant
 const handleSave = () => {
-const trimmed = newCatName.trim();
-if (!trimmed) return;
-if (categories.some(c => c.name.toLowerCase() === trimmed.toLowerCase())) {
-toast.error('Cette catégorie existe déjà');
-return;
-}
-// ... save
+  const trimmed = newCatName.trim();
+  if (!trimmed) return;
+  if (categories.some((c) => c.name.toLowerCase() === trimmed.toLowerCase())) {
+    toast.error('Cette catégorie existe déjà');
+    return;
+  }
+  // ... save
 };
 ```
 
 ```javascript
 // Après
 const handleSave = async () => {
-try {
-await categoriesApi.create({ name: newCatName });
-toast.success('Catégorie créée');
-} catch (error) {
-toast.error(error.message); // Message d'erreur du backend
-}
+  try {
+    await categoriesApi.create({ name: newCatName });
+    toast.success('Catégorie créée');
+  } catch (error) {
+    toast.error(error.message); // Message d'erreur du backend
+  }
 };
 ```
 
-----
+---
 
 PHASE 6 : Tester et valider
 
@@ -608,7 +607,7 @@ PHASE 6 : Tester et valider
 - Vérifier les messages d'erreur
 - Vérifier les cas limites (doublons, champs vides, etc.)
 
-----
+---
 
 PHASE 7 : Migration et déploiement
 
@@ -648,7 +647,7 @@ return legacySaveSpace(data); // ancien code
 5. Surveiller les logs et erreurs
 6. Une fois stable, supprimer le code legacy
 
-----
+---
 
 📦 LIVRABLES
 
@@ -675,47 +674,47 @@ Documentation
 - [ ] Documentation des endpoints
 - [ ] Diagrammes d'architecture mis à jour
 
-----
+---
 
 ⏱️ ESTIMATION
 
 ┌─────────────────────────────┬────────────────────────┬──────────────┐
-│ Phase                       │ Tâches                 │ Temps estimé │
+│ Phase │ Tâches │ Temps estimé │
 ├─────────────────────────────┼────────────────────────┼──────────────┤
-│ Phase 1 : Audit             │ Inventaire complet     │ 1 jour       │
+│ Phase 1 : Audit │ Inventaire complet │ 1 jour │
 ├─────────────────────────────┼────────────────────────┼──────────────┤
-│ Phase 2 : Endpoints         │ 40+ endpoints REST     │ 5 jours      │
+│ Phase 2 : Endpoints │ 40+ endpoints REST │ 5 jours │
 ├─────────────────────────────┼────────────────────────┼──────────────┤
-│ Phase 3 : DTOs/Validators   │ Validation complète    │ 2 jours      │
+│ Phase 3 : DTOs/Validators │ Validation complète │ 2 jours │
 ├─────────────────────────────┼────────────────────────┼──────────────┤
-│ Phase 4 : Services          │ Logique métier         │ 3 jours      │
+│ Phase 4 : Services │ Logique métier │ 3 jours │
 ├─────────────────────────────┼────────────────────────┼──────────────┤
-│ Phase 5 : Refactor Frontend │ Client API + cleanup   │ 3 jours      │
+│ Phase 5 : Refactor Frontend │ Client API + cleanup │ 3 jours │
 ├─────────────────────────────┼────────────────────────┼──────────────┤
-│ Phase 6 : Tests             │ Unitaires + E2E        │ 2 jours      │
+│ Phase 6 : Tests │ Unitaires + E2E │ 2 jours │
 ├─────────────────────────────┼────────────────────────┼──────────────┤
-│ Phase 7 : Migration         │ Déploiement progressif │ 1 jour       │
+│ Phase 7 : Migration │ Déploiement progressif │ 1 jour │
 ├─────────────────────────────┼────────────────────────┼──────────────┤
-│ TOTAL                       │                        │ 17 jours     │
+│ TOTAL │ │ 17 jours │
 └─────────────────────────────┴────────────────────────┴──────────────┘
 
-----
+---
 
 ⚠️ RISQUES ET MITIGATIONS
 
 ┌──────────────────────────┬────────┬─────────────┬─────────────────────────────────┐
-│ Risque                   │ Impact │ Probabilité │ Mitigation                      │
+│ Risque │ Impact │ Probabilité │ Mitigation │
 ├──────────────────────────┼────────┼─────────────┼─────────────────────────────────┤
-│ Régression fonctionnelle │ Élevé  │ Moyen       │ Tests complets + mode graduel   │
+│ Régression fonctionnelle │ Élevé │ Moyen │ Tests complets + mode graduel │
 ├──────────────────────────┼────────┼─────────────┼─────────────────────────────────┤
-│ Performances dégradées   │ Moyen  │ Faible      │ Cache Spring + indexes DB       │
+│ Performances dégradées │ Moyen │ Faible │ Cache Spring + indexes DB │
 ├──────────────────────────┼────────┼─────────────┼─────────────────────────────────┤
-│ Incompatibilité auth     │ Élevé  │ Faible      │ Tester Keycloak avant migration │
+│ Incompatibilité auth │ Élevé │ Faible │ Tester Keycloak avant migration │
 ├──────────────────────────┼────────┼─────────────┼─────────────────────────────────┤
-│ Rollback difficile       │ Élevé  │ Moyen       │ Mode de transition avec flag    │
+│ Rollback difficile │ Élevé │ Moyen │ Mode de transition avec flag │
 └──────────────────────────┴────────┴─────────────┴─────────────────────────────────┘
 
-----
+---
 
 ✅ CRITÈRES DE SUCCÈS
 
@@ -727,7 +726,7 @@ Documentation
 6. ✅ Audit logging fonctionnel
 7. ✅ Documentation complète
 
-----
+---
 
 🤔 QUESTIONS REPONSES
 
@@ -744,10 +743,8 @@ Documentation
    - Endpoint /api/admin/docs/preview côté backend
 
 5. Gestion des médias ?
-   -  Dans un dossier uploads sur le serveur, avec des sous-dossiers pour éviter d'avoir des dossiers trop chargés (il sera monté dans un volume docker comme "server/uploads" par exemple)
-     - Créer un endpoint POST /api/admin/media/upload (multipart/form-data)
-     - Sauvegarder les fichiers dans /uploads/{...}/{uuid}.{ext}
-     - Stocker en base uniquement : {id, name, file_path, width, height, created_at}
-     - Servir les images via GET /uploads/{...}/{filename} (configuration Spring pour servir les statiques)
-
-
+   - Dans un dossier uploads sur le serveur, avec des sous-dossiers pour éviter d'avoir des dossiers trop chargés (il sera monté dans un volume docker comme "server/uploads" par exemple)
+   - Créer un endpoint POST /api/admin/media/upload (multipart/form-data)
+   - Sauvegarder les fichiers dans /uploads/{...}/{uuid}.{ext}
+   - Stocker en base uniquement : {id, name, file_path, width, height, created_at}
+   - Servir les images via GET /uploads/{...}/{filename} (configuration Spring pour servir les statiques)

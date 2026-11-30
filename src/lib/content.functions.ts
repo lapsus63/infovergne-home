@@ -63,8 +63,11 @@ export const getHome = createServerFn({ method: 'GET' }).handler(async () => {
   const readableSpaces = spaces.filter((s) => canRead(s, user));
   const readableApps = apps.filter((a) => canRead(a, user));
   const published = visibleDocs(docs, spaces, user).filter((d) => d.status === 'published');
-  const mine = user ? favorites.filter((f) => f.user_id === user.id) : [];
-  const publicFavs = favorites.filter((f) => ((f.user_id === null && canRead(f, user)) || f.visibility === 'public'));
+  const sharedLinks = favorites
+    .filter((favorite) => favorite.kind === 'shared_link' && favorite.shared_at && new Date(favorite.shared_at).getTime() >= Date.now() - 30 * 24 * 60 * 60 * 1000 && canRead(favorite, user))
+    .sort((a, b) => (b.shared_at ?? '').localeCompare(a.shared_at ?? ''));
+  const mine = user ? favorites.filter((f) => f.user_id === user.id && f.kind !== 'shared_link') : [];
+  const publicFavs = favorites.filter((f) => f.kind !== 'shared_link' && ((f.user_id === null && canRead(f, user)) || f.visibility === 'public'));
   const chosen = mine.length ? mine : publicFavs;
   const sortedFavs = chosen.sort((a, b) => a.position - b.position);
 
@@ -75,6 +78,7 @@ export const getHome = createServerFn({ method: 'GET' }).handler(async () => {
     favorites: sortedFavs,
     pinnedApps: readableApps.filter((a) => a.pinned_to_home),
     pinnedFavorites: sortedFavs.filter((f) => f.pinned_to_home),
+    sharedLinks,
     favoritesArePersonal: mine.length > 0,
     latest: published
       .sort((a, b) => b.published_at.localeCompare(a.published_at))
@@ -87,6 +91,15 @@ export const getHome = createServerFn({ method: 'GET' }).handler(async () => {
       docs: published.length,
     },
   };
+});
+
+export const getSharedLinks = createServerFn({ method: 'GET' }).handler(async () => {
+  const db = await import('./db.server');
+  const { user } = await context();
+  const links = (await db.listFavorites())
+    .filter((favorite) => favorite.kind === 'shared_link' && canRead(favorite, user))
+    .sort((a, b) => (b.shared_at ?? '').localeCompare(a.shared_at ?? ''));
+  return { links };
 });
 
 /* ----------------------------- applications ---------------------------- */
@@ -272,8 +285,8 @@ export const getMyFavorites = createServerFn({ method: 'GET' }).handler(async ()
   const { user } = await context();
   const [favorites, categories, media] = await Promise.all([db.listFavorites(), db.listCategories(), user ? db.listMedia() : Promise.resolve([])]);
   return {
-    personal: user ? favorites.filter((f) => f.user_id === user.id).sort((a, b) => a.position - b.position) : [],
-    publicList: favorites.filter((f) => ((f.user_id === null && canRead(f, user)) || f.visibility === 'public')).sort((a, b) => a.position - b.position),
+    personal: user ? favorites.filter((f) => f.user_id === user.id && f.kind !== 'shared_link').sort((a, b) => a.position - b.position) : [],
+    publicList: favorites.filter((f) => f.kind !== 'shared_link' && ((f.user_id === null && canRead(f, user)) || f.visibility === 'public')).sort((a, b) => a.position - b.position),
     categories,
     media,
     signedIn: !!user,

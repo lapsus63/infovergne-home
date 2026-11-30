@@ -11,6 +11,7 @@ const NAV = [
   { to: '/', label: 'Accueil' },
   { to: '/applications', label: 'Applications' },
   { to: '/favoris', label: 'Favoris' },
+  { to: '/shared-links', label: 'Shared links' },
   { to: '/espaces', label: 'Espaces' },
 ] as const;
 
@@ -116,6 +117,9 @@ export function SiteFooter() {
           </Link>
           <Link to="/favoris" className="hover:text-foreground">
             Favoris
+          </Link>
+          <Link to="/shared-links" className="hover:text-foreground">
+            Shared links
           </Link>
         </div>
       </div>

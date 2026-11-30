@@ -33,6 +33,18 @@ public class FavoriteService {
         return favoriteRepository.findPublic();
     }
 
+    public boolean importPublic(Favorite favorite) {
+        if (favoriteRepository.existsByHref(favorite.getHref())) return false;
+        favorite.setId(UUID.randomUUID().toString());
+        favorite.setUserId(null);
+        favorite.setPosition(favoriteRepository.nextPublicPosition());
+        favorite.setVisibility("public");
+        favorite.setKind("shared_link");
+        normalize(favorite);
+        favoriteRepository.save(favorite);
+        return true;
+    }
+
     private void normalize(Favorite fav) {
         if (fav.getDescription() == null) fav.setDescription("");
         if (fav.getCategory() == null) fav.setCategory("");

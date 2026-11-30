@@ -17,6 +17,7 @@ import { Route as FavorisRouteImport } from './routes/favoris'
 import { Route as MemoRouteImport } from './routes/memo'
 import { Route as RechercheRouteImport } from './routes/recherche'
 import { Route as RssDotxmlRouteImport } from './routes/rss[.]xml'
+import { Route as SharedLinksRouteImport } from './routes/shared-links'
 import { Route as AuthCallbackRouteImport } from './routes/auth.callback'
 import { Route as EspacesSlugRouteImport } from './routes/espaces.$slug'
 import { Route as RssSpaceRouteImport } from './routes/rss.$space'
@@ -65,6 +66,11 @@ const RssDotxmlRoute = RssDotxmlRouteImport.update({
   path: '/rss.xml',
   getParentRoute: () => rootRouteImport,
 } as any)
+const SharedLinksRoute = SharedLinksRouteImport.update({
+  id: '/shared-links',
+  path: '/shared-links',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const AuthCallbackRoute = AuthCallbackRouteImport.update({
   id: '/auth/callback',
   path: '/auth/callback',
@@ -110,6 +116,7 @@ export interface FileRoutesByFullPath {
   '/memo': typeof MemoRoute
   '/recherche': typeof RechercheRoute
   '/rss.xml': typeof RssDotxmlRoute
+  '/shared-links': typeof SharedLinksRoute
   '/auth/callback': typeof AuthCallbackRoute
   '/espaces/$slug': typeof EspacesSlugRoute
   '/rss/$space': typeof RssSpaceRoute
@@ -127,6 +134,7 @@ export interface FileRoutesByTo {
   '/memo': typeof MemoRoute
   '/recherche': typeof RechercheRoute
   '/rss.xml': typeof RssDotxmlRoute
+  '/shared-links': typeof SharedLinksRoute
   '/auth/callback': typeof AuthCallbackRoute
   '/espaces/$slug': typeof EspacesSlugRoute
   '/rss/$space': typeof RssSpaceRoute
@@ -145,6 +153,7 @@ export interface FileRoutesById {
   '/memo': typeof MemoRoute
   '/recherche': typeof RechercheRoute
   '/rss.xml': typeof RssDotxmlRoute
+  '/shared-links': typeof SharedLinksRoute
   '/auth/callback': typeof AuthCallbackRoute
   '/espaces/$slug': typeof EspacesSlugRoute
   '/rss/$space': typeof RssSpaceRoute
@@ -164,6 +173,7 @@ export interface FileRouteTypes {
     | '/memo'
     | '/recherche'
     | '/rss.xml'
+    | '/shared-links'
     | '/auth/callback'
     | '/espaces/$slug'
     | '/rss/$space'
@@ -181,6 +191,7 @@ export interface FileRouteTypes {
     | '/memo'
     | '/recherche'
     | '/rss.xml'
+    | '/shared-links'
     | '/auth/callback'
     | '/espaces/$slug'
     | '/rss/$space'
@@ -198,6 +209,7 @@ export interface FileRouteTypes {
     | '/memo'
     | '/recherche'
     | '/rss.xml'
+    | '/shared-links'
     | '/auth/callback'
     | '/espaces/$slug'
     | '/rss/$space'
@@ -216,6 +228,7 @@ export interface RootRouteChildren {
   MemoRoute: typeof MemoRoute
   RechercheRoute: typeof RechercheRoute
   RssDotxmlRoute: typeof RssDotxmlRoute
+  SharedLinksRoute: typeof SharedLinksRoute
   AuthCallbackRoute: typeof AuthCallbackRoute
   RssSpaceRoute: typeof RssSpaceRoute
   BlogSpaceSlugRoute: typeof BlogSpaceSlugRoute
@@ -280,6 +293,13 @@ declare module '@tanstack/react-router' {
       path: '/rss.xml'
       fullPath: '/rss.xml'
       preLoaderRoute: typeof RssDotxmlRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/shared-links': {
+      id: '/shared-links'
+      path: '/shared-links'
+      fullPath: '/shared-links'
+      preLoaderRoute: typeof SharedLinksRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/auth/callback': {
@@ -354,6 +374,7 @@ const rootRouteChildren: RootRouteChildren = {
   MemoRoute: MemoRoute,
   RechercheRoute: RechercheRoute,
   RssDotxmlRoute: RssDotxmlRoute,
+  SharedLinksRoute: SharedLinksRoute,
   AuthCallbackRoute: AuthCallbackRoute,
   RssSpaceRoute: RssSpaceRoute,
   BlogSpaceSlugRoute: BlogSpaceSlugRoute,

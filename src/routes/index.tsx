@@ -114,6 +114,21 @@ function Home() {
         </section>
       ) : null}
 
+      {data.sharedLinks.length > 0 ? (
+        <section className="mt-10">
+          <div className="flex items-center justify-between">
+            <div>
+              <h2 className="text-xl">Articles partagés récemment (30j)</h2>
+            </div>
+            <Link to="/shared-links" className="text-sm text-primary hover:underline">Tous les liens</Link>
+          </div>
+          <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {data.sharedLinks.map((link) => (
+              <CatalogCard key={link.id} name={link.label} href={link.href} description={link.description} category={link.category} tags={link.tags} imageUrl={link.image_url} />
+            ))}
+          </div>
+        </section>
+      ) : null}
 
       <section className="mt-10">
         <h2 className="text-xl">Derniers contenus</h2>

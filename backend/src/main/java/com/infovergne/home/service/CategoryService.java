@@ -43,6 +43,20 @@ public class CategoryService {
         return saved;
     }
 
+    public String ensureExists(String name) {
+        if (name == null || name.isBlank()) return "";
+        String normalizedName = name.trim();
+        var existingCategory = categoryRepository.findByNameIgnoreCase(normalizedName);
+        if (existingCategory.isPresent()) return existingCategory.get().getName();
+
+        Category category = new Category();
+        category.setId(UUID.randomUUID().toString());
+        category.setName(normalizedName);
+        category.setPosition(categoryRepository.maxPosition() + 1);
+        categoryRepository.save(category);
+        return normalizedName;
+    }
+
     public Category update(String id, String name, Integer position, String userId) {
         Category existing = categoryRepository.findById(id)
             .orElseThrow(() -> new ResourceNotFoundException("Category not found: " + id));

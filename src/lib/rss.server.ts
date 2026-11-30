@@ -7,7 +7,8 @@ function escape(value: string): string {
 /** Flux public : uniquement les contenus publiés et publics d'espaces publics. */
 export async function buildFeed(origin: string, spaceSlug: string | null): Promise<Response> {
   // Déléguer au backend Spring Boot si disponible
-  const backendUrl = process.env['VITE_API_URL'] ?? process.env['API_URL'] ?? 'http://localhost:8080/api';
+  const backendUrl =
+    process.env['INTERNAL_API_URL'] ?? process.env['BACKEND_URL'] ?? process.env['API_URL'] ?? (process.env['NODE_ENV'] === 'production' ? 'http://backend:8080/api' : 'http://localhost:8080/api');
   if (process.env['DATABASE_URL']) {
     try {
       const path = spaceSlug ? `/rss/${spaceSlug}.xml` : '/rss/rss.xml';

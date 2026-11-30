@@ -247,9 +247,11 @@ export async function ensureFreshToken(): Promise<string | null> {
 
 /** Initialise le fournisseur de token pour api-client.ts */
 export function initApiTokenProvider() {
-  import('./api-client').then(({ setTokenProvider }) => {
-    setTokenProvider(() => load()?.access_token ?? null);
-  }).catch(() => {});
+  import('./api-client')
+    .then(({ setTokenProvider }) => {
+      setTokenProvider(() => load()?.access_token ?? null);
+    })
+    .catch(() => {});
 }
 
 export function startSessionWatcher() {

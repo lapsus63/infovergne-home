@@ -31,11 +31,24 @@ public class FavoriteRepository {
         fav.setVisibility(rs.getString("visibility"));
         fav.setAllowedRoles(arrayToList(rs.getArray("allowed_roles")));
         fav.setPinnedToHome(rs.getBoolean("pinned_to_home"));
+        fav.setSharedAt(rs.getTimestamp("shared_at") == null ? null : rs.getTimestamp("shared_at").toInstant());
         return fav;
     };
 
     public List<Favorite> findPublic() {
         return jdbcTemplate.query("SELECT * FROM favorites WHERE user_id IS NULL ORDER BY position", ROW_MAPPER);
+    }
+
+    public int nextPublicPosition() {
+        Integer position = jdbcTemplate.queryForObject(
+            "SELECT COALESCE(MAX(position), 0) + 1 FROM favorites WHERE user_id IS NULL", Integer.class);
+        return position != null ? position : 1;
+    }
+
+    public boolean existsByHref(String href) {
+        Boolean exists = jdbcTemplate.queryForObject(
+            "SELECT EXISTS (SELECT 1 FROM favorites WHERE user_id IS NULL AND href = ?)", Boolean.class, href);
+        return Boolean.TRUE.equals(exists);
     }
 
     public void deletePublic() {
@@ -44,20 +57,20 @@ public class FavoriteRepository {
 
     public Favorite save(Favorite fav) {
         jdbcTemplate.update("""
-            INSERT INTO favorites (id, user_id, label, href, kind, position, category, description, image_url, tags, visibility, allowed_roles, pinned_to_home)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            INSERT INTO favorites (id, user_id, label, href, kind, position, category, description, image_url, tags, visibility, allowed_roles, pinned_to_home, shared_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT (id) DO UPDATE SET
                 label = EXCLUDED.label, href = EXCLUDED.href, kind = EXCLUDED.kind,
                 position = EXCLUDED.position, category = EXCLUDED.category,
                 description = EXCLUDED.description, image_url = EXCLUDED.image_url, tags = EXCLUDED.tags,
                 visibility = EXCLUDED.visibility, allowed_roles = EXCLUDED.allowed_roles,
-                pinned_to_home = EXCLUDED.pinned_to_home
+                pinned_to_home = EXCLUDED.pinned_to_home, shared_at = EXCLUDED.shared_at
             """,
             fav.getId(), fav.getUserId(), fav.getLabel(), fav.getHref(), fav.getKind(),
             fav.getPosition(), nullToEmpty(fav.getCategory()), nullToEmpty(fav.getDescription()),
             nullToEmpty(fav.getImageUrl()), listToArray(fav.getTags()),
             fav.getVisibility() != null ? fav.getVisibility() : "public", listToArray(fav.getAllowedRoles()),
-            fav.isPinnedToHome());
+            fav.isPinnedToHome(), fav.getSharedAt() == null ? null : java.sql.Timestamp.from(fav.getSharedAt()));
         return fav;
     }
 

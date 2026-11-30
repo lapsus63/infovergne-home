@@ -136,6 +136,24 @@ Aller dans **Realm Roles** et créer :
 
 ## Préparation de l'environnement
 
+### Import de favoris par email
+
+Le backend vérifie la boîte `share-favorite@infovergne.com` chaque heure via IMAP. Configurez les paramètres suivants dans le fichier `.env` du déploiement :
+
+```bash
+FAVORITES_MAIL_ENABLED=true
+FAVORITES_MAIL_HOST=imap.votre-fournisseur.com
+FAVORITES_MAIL_PORT=993
+FAVORITES_MAIL_USERNAME=share-favorite@infovergne.com
+FAVORITES_MAIL_PASSWORD=mot-de-passe-de-la-boite
+FAVORITES_MAIL_FOLDER=INBOX
+# Vide = le domaine de chaque lien est utilisé comme catégorie
+FAVORITES_MAIL_CATEGORY=
+FAVORITES_IMAP_SSL=true
+```
+
+Un message non lu contenant un ou plusieurs liens HTTP(S) crée un élément de type `shared_link` par lien, distinct des favoris classiques. Le sujet sert de titre ; si le sujet est vide, le domaine du lien est utilisé. `FAVORITES_MAIL_CATEGORY` permet d’imposer une catégorie commune aux liens importés ; si cette variable est vide, le domaine reste utilisé comme catégorie. Les tags comprennent le domaine et les mots du sujet. Les liens déjà présents parmi les favoris publics sont ignorés. La page « Shared links » liste ces liens, et l'accueil met en avant ceux partagés durant les 30 derniers jours. Un message est marqué comme lu après traitement ; les messages sans lien restent non lus.
+
 ### 1. Cloner le projet
 
 ```bash

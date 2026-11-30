@@ -70,7 +70,7 @@ export interface Favorite {
   user_id: string | null;
   label: string;
   href: string;
-  kind: 'app' | 'wiki' | 'blog' | 'link';
+  kind: 'app' | 'wiki' | 'blog' | 'link' | 'shared_link';
   position: number;
   category: string;
   description: string;
@@ -79,6 +79,7 @@ export interface Favorite {
   visibility: Visibility;
   allowed_roles: string[];
   pinned_to_home?: boolean;
+  shared_at?: string | null;
 }
 
 export interface BackupEntry {

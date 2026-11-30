@@ -116,7 +116,7 @@ export async function listCategories(): Promise<Category[]> {
   if (!sql) return [...memory.categories].sort((a, b) => a.name.localeCompare(b.name, 'fr', { sensitivity: 'base' }));
   return safe(
     async () => await sql<Category[]>`select * from categories order by lower(name) asc`,
-    [...memory.categories].sort((a, b) => a.name.localeCompare(b.name, 'fr', { sensitivity: 'base' }))
+    [...memory.categories].sort((a, b) => a.name.localeCompare(b.name, 'fr', { sensitivity: 'base' })),
   );
 }
 

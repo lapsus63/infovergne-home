@@ -32,6 +32,12 @@ public class CategoryRepository {
         return results.isEmpty() ? Optional.empty() : Optional.of(results.get(0));
     }
 
+    public Optional<Category> findByNameIgnoreCase(String name) {
+        List<Category> results = jdbcTemplate.query(
+            "SELECT * FROM categories WHERE lower(name) = lower(?) ORDER BY position LIMIT 1", ROW_MAPPER, name);
+        return results.isEmpty() ? Optional.empty() : Optional.of(results.get(0));
+    }
+
     public boolean existsByNameIgnoreCase(String name) {
         Integer count = jdbcTemplate.queryForObject(
             "SELECT COUNT(*) FROM categories WHERE lower(name) = lower(?)", Integer.class, name);
