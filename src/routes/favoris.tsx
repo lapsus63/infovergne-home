@@ -6,6 +6,7 @@ import { toast } from 'sonner';
 
 import { EntryAdminCard, EntryForm, entryGhostBtnClass, entryPrimaryBtnClass, favoriteToFormValues, formValuesToFavorite, type EntryFormValues } from '@/components/app-favorite-form';
 import { CatalogCard } from '@/components/catalog-card';
+import { CatalogFilters } from '@/components/catalog-filters';
 import { saveMyFavorites } from '@/lib/content.functions';
 import { favoritesQuery } from '@/lib/queries';
 import { canRead, type Favorite } from '@/lib/types';
@@ -55,7 +56,8 @@ function FavoritesPage() {
   const queryClient = useQueryClient();
 
   const [query, setQuery] = useState('');
-  const [category, setCategory] = useState('Toutes');
+  const [selectedCategories, setSelectedCategories] = useState<Set<string>>(new Set());
+  const [selectedTags, setSelectedTags] = useState<Set<string>>(new Set());
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState<EntryFormValues | null>(null);
 
@@ -72,12 +74,14 @@ function FavoritesPage() {
 
   const editableFavorites = data.personal;
 
-  const categories = useMemo(() => ['Toutes', ...[...new Set(displayedFavorites.map((f) => f.category).filter(Boolean))].sort()], [displayedFavorites]);
+  const categories = useMemo(() => [...new Set(displayedFavorites.map((f) => f.category).filter(Boolean))].sort(), [displayedFavorites]);
+  const tags = useMemo(() => [...new Set(displayedFavorites.flatMap((f) => f.tags).filter(Boolean))].sort(), [displayedFavorites]);
 
   const filtered = displayedFavorites.filter((fav) => {
-    const matchesCategory = category === 'Toutes' || fav.category === category;
+    const matchesCategory = selectedCategories.size === 0 || selectedCategories.has(fav.category);
+    const matchesTags = selectedTags.size === 0 || fav.tags.some((tag) => selectedTags.has(tag));
     const haystack = `${fav.label} ${fav.description} ${fav.tags.join(' ')}`.toLowerCase();
-    return matchesCategory && haystack.includes(query.toLowerCase());
+    return matchesCategory && matchesTags && haystack.includes(query.toLowerCase());
   });
 
   const mutation = useMutation({
@@ -181,18 +185,37 @@ function FavoritesPage() {
         </div>
       ) : (
         <>
-          <div className="mt-6 flex flex-col gap-3 sm:flex-row">
+          <div className="mt-6 space-y-4">
             <input
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Filtrer par nom, description, tag…"
               className="w-full rounded-md border border-border bg-card px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-ring"
             />
-            <select value={category} onChange={(e) => setCategory(e.target.value)} className="rounded-md border border-border bg-card px-3 py-2 text-sm">
-              {categories.map((c) => (
-                <option key={c}>{c}</option>
-              ))}
-            </select>
+            <CatalogFilters
+              categories={categories}
+              tags={tags}
+              selectedCategories={selectedCategories}
+              selectedTags={selectedTags}
+              onCategoryToggle={(category) =>
+                setSelectedCategories((current) => {
+                  const next = new Set(current);
+                  if (next.has(category)) next.delete(category);
+                  else next.add(category);
+                  return next;
+                })
+              }
+              onTagToggle={(tag) =>
+                setSelectedTags((current) => {
+                  const next = new Set(current);
+                  if (next.has(tag)) next.delete(tag);
+                  else next.add(tag);
+                  return next;
+                })
+              }
+              onClearCategories={() => setSelectedCategories(new Set())}
+              onClearTags={() => setSelectedTags(new Set())}
+            />
           </div>
 
           <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">

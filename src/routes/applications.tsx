@@ -3,6 +3,7 @@ import { createFileRoute } from '@tanstack/react-router';
 import { useMemo, useState } from 'react';
 
 import { CatalogCard } from '@/components/catalog-card';
+import { CatalogFilters } from '@/components/catalog-filters';
 import { StateBadge } from '@/components/state-badge';
 import { appsQuery } from '@/lib/queries';
 
@@ -30,14 +31,17 @@ export const Route = createFileRoute('/applications')({
 function Applications() {
   const { data } = useSuspenseQuery(appsQuery);
   const [query, setQuery] = useState('');
-  const [category, setCategory] = useState('Toutes');
+  const [selectedCategories, setSelectedCategories] = useState<Set<string>>(new Set());
+  const [selectedTags, setSelectedTags] = useState<Set<string>>(new Set());
 
-  const categories = useMemo(() => ['Toutes', ...[...new Set(data.apps.map((a) => a.category).filter(Boolean))].sort()], [data.apps]);
+  const categories = useMemo(() => [...new Set(data.apps.map((a) => a.category).filter(Boolean))].sort(), [data.apps]);
+  const tags = useMemo(() => [...new Set(data.apps.flatMap((app) => app.tags).filter(Boolean))].sort(), [data.apps]);
 
   const filtered = data.apps.filter((app) => {
-    const matchesCategory = category === 'Toutes' || app.category === category;
+    const matchesCategory = selectedCategories.size === 0 || selectedCategories.has(app.category);
+    const matchesTags = selectedTags.size === 0 || app.tags.some((tag) => selectedTags.has(tag));
     const haystack = `${app.name} ${app.description} ${app.tags.join(' ')}`.toLowerCase();
-    return matchesCategory && haystack.includes(query.toLowerCase());
+    return matchesCategory && matchesTags && haystack.includes(query.toLowerCase());
   });
 
   return (
@@ -45,18 +49,37 @@ function Applications() {
       <h1 className="text-3xl">Applications</h1>
       <p className="mt-2 text-muted-foreground">{data.apps.length} application(s) visibles avec vos droits actuels.</p>
 
-      <div className="mt-6 flex flex-col gap-3 sm:flex-row">
+      <div className="mt-6 space-y-4">
         <input
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           placeholder="Filtrer par nom, description, tag…"
           className="w-full rounded-md border border-border bg-card px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-ring"
         />
-        <select value={category} onChange={(e) => setCategory(e.target.value)} className="rounded-md border border-border bg-card px-3 py-2 text-sm">
-          {categories.map((c) => (
-            <option key={c}>{c}</option>
-          ))}
-        </select>
+        <CatalogFilters
+          categories={categories}
+          tags={tags}
+          selectedCategories={selectedCategories}
+          selectedTags={selectedTags}
+          onCategoryToggle={(category) =>
+            setSelectedCategories((current) => {
+              const next = new Set(current);
+              if (next.has(category)) next.delete(category);
+              else next.add(category);
+              return next;
+            })
+          }
+          onTagToggle={(tag) =>
+            setSelectedTags((current) => {
+              const next = new Set(current);
+              if (next.has(tag)) next.delete(tag);
+              else next.add(tag);
+              return next;
+            })
+          }
+          onClearCategories={() => setSelectedCategories(new Set())}
+          onClearTags={() => setSelectedTags(new Set())}
+        />
       </div>
 
       <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
