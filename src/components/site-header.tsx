@@ -10,6 +10,7 @@ import { cn } from '@/lib/utils';
 const NAV = [
   { to: '/', label: 'Accueil' },
   { to: '/applications', label: 'Applications' },
+  { to: '/favoris', label: 'Favoris' },
   { to: '/espaces', label: 'Espaces' },
 ] as const;
 
@@ -112,6 +113,9 @@ export function SiteFooter() {
           </Link>
           <Link to="/applications" className="hover:text-foreground">
             Applications
+          </Link>
+          <Link to="/favoris" className="hover:text-foreground">
+            Favoris
           </Link>
         </div>
       </div>

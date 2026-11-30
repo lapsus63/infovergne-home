@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+                   http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.20.xsd">
+
+    <changeSet id="1015-add-app-pinned-to-home" author="lapsus63">
+        <addColumn tableName="apps">
+            <column name="pinned_to_home" type="boolean" defaultValueBoolean="false">
+                <constraints nullable="false"/>
+            </column>
+        </addColumn>
+        <rollback>
+            <dropColumn tableName="apps" columnName="pinned_to_home"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="1015-add-favorite-pinned-to-home" author="lapsus63">
+        <addColumn tableName="favorites">
+            <column name="pinned_to_home" type="boolean" defaultValueBoolean="false">
+                <constraints nullable="false"/>
+            </column>
+        </addColumn>
+        <rollback>
+            <dropColumn tableName="favorites" columnName="pinned_to_home"/>
+        </rollback>
+    </changeSet>
+
+</databaseChangeLog>

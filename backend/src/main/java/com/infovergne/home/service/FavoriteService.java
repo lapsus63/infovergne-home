@@ -34,13 +34,22 @@ public class FavoriteService {
     }
 
     private void normalize(Favorite fav) {
+        if (fav.getDescription() == null) fav.setDescription("");
+        if (fav.getCategory() == null) fav.setCategory("");
+        if (fav.getImageUrl() == null) fav.setImageUrl("");
+        if (fav.getVisibility() == null) fav.setVisibility("public");
+        if (fav.getKind() == null) fav.setKind("link");
         if (fav.getTags() != null) {
             fav.setTags(fav.getTags().stream()
                 .map(String::trim).filter(t -> !t.isBlank()).toList());
+        } else {
+            fav.setTags(List.of());
         }
         if (fav.getAllowedRoles() != null) {
             fav.setAllowedRoles(fav.getAllowedRoles().stream()
                 .map(String::trim).filter(r -> !r.isBlank()).map(String::toUpperCase).toList());
+        } else {
+            fav.setAllowedRoles(List.of());
         }
     }
 }

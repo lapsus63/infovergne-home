@@ -2,6 +2,7 @@ import { useSuspenseQuery } from '@tanstack/react-query';
 import { createFileRoute } from '@tanstack/react-router';
 import { useMemo, useState } from 'react';
 
+import { CatalogCard } from '@/components/catalog-card';
 import { StateBadge } from '@/components/state-badge';
 import { appsQuery } from '@/lib/queries';
 
@@ -31,7 +32,7 @@ function Applications() {
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState('Toutes');
 
-  const categories = useMemo(() => ['Toutes', ...[...new Set(data.apps.map((a) => a.category))].sort()], [data.apps]);
+  const categories = useMemo(() => ['Toutes', ...[...new Set(data.apps.map((a) => a.category).filter(Boolean))].sort()], [data.apps]);
 
   const filtered = data.apps.filter((app) => {
     const matchesCategory = category === 'Toutes' || app.category === category;
@@ -60,27 +61,16 @@ function Applications() {
 
       <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {filtered.map((app) => (
-          <a
+          <CatalogCard
             key={app.id}
-            href={app.url || undefined}
-            target={app.url ? '_blank' : undefined}
-            rel={app.url ? 'noopener noreferrer' : undefined}
-            className="surface flex flex-col p-4 transition-colors hover:border-primary"
-          >
-            <div className="flex items-start justify-between gap-2">
-              <h2 className="font-mono text-base">{app.name}</h2>
-              <StateBadge state={app.state} />
-            </div>
-            <p className="mt-2 flex-1 text-sm text-muted-foreground">{app.description}</p>
-            <div className="mt-3 flex flex-wrap gap-1.5">
-              <span className="rounded border border-border px-2 py-0.5 text-xs text-muted-foreground">{app.category}</span>
-              {app.tags.slice(0, 3).map((tag) => (
-                <span key={tag} className="rounded bg-secondary px-2 py-0.5 text-xs">
-                  {tag}
-                </span>
-              ))}
-            </div>
-          </a>
+            name={app.name}
+            href={app.url}
+            description={app.description}
+            category={app.category}
+            tags={app.tags}
+            imageUrl={app.image_url}
+            rightSlot={<StateBadge state={app.state} />}
+          />
         ))}
       </div>
 

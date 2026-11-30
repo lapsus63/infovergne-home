@@ -11,3 +11,10 @@ databaseChangeLog:
       file: db/changelog/changes/1011-favorites-extra-fields.xml
   - include:
       file: db/changelog/changes/1012-create-categories-table.xml
+  - include:
+      file: db/changelog/changes/1013-add-app-image-url.xml
+  - include:
+      file: db/changelog/changes/1014-add-favorite-image-url.xml
+  - include:
+      file: db/changelog/changes/1015-add-pinned-to-home.xml
+  - include:

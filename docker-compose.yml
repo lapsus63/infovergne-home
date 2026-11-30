@@ -5,7 +5,7 @@ services:
   server:
     image: nginx:alpine
     container_name: dc-app-server
-    restart: unless-stopped
+    restart: no
     mem_limit: &mem_limit_front 128m
     memswap_limit: *mem_limit_front
     expose:
@@ -24,7 +24,7 @@ services:
   frontend:
     image: oven/bun:alpine
     container_name: dc-app-frontend
-    restart: unless-stopped
+    restart: no
     mem_limit: &mem_limit_ssr 256m
     memswap_limit: *mem_limit_ssr
     working_dir: /app
@@ -40,10 +40,12 @@ services:
       KEYCLOAK_REALM: ${KEYCLOAK_REALM:-infovergne}
       KEYCLOAK_CLIENT_ID: ${KEYCLOAK_CLIENT_ID:-infovergne-home}
       AGENT_KEY: ${AGENT_KEY:?AGENT_KEY must be set}
+      INTERNAL_API_URL: http://backend:8080/api
     volumes:
       - ./server/frontend/dist:/app/dist:ro
     networks:
       - overlay
+      - keycloak-network
     depends_on:
       postgres:
         condition: service_healthy
@@ -52,7 +54,7 @@ services:
   agent:
     build: ./agent
     container_name: dc-app-agent
-    restart: unless-stopped
+    restart: no
     environment:
       SITE_URL: https://app.infovergne.com
       AGENT_KEY: ${AGENT_KEY:?AGENT_KEY must be set}
@@ -66,7 +68,7 @@ services:
   backend:
     image: eclipse-temurin:25-jre-alpine
     container_name: dc-app-backend
-    restart: unless-stopped
+    restart: no
     mem_limit: &mem_limit_back 512m
     memswap_limit: *mem_limit_back
     expose:
@@ -85,6 +87,7 @@ services:
       JAVA_OPTS: '-Xmx${BACKEND_MEMORY:-512m} -Xms256m'
     volumes:
       - ./server/backend/infovergne-home-backend.jar:/app/infovergne-home-backend.jar:ro
+      - ./server/backend/uploads:/app/uploads
       - backend-logs:/app/logs
     networks:
       - overlay
@@ -97,7 +100,7 @@ services:
   postgres:
     image: postgres:16-alpine
     container_name: dc-app-postgres
-    restart: unless-stopped
+    restart: no
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-infovergne}
       POSTGRES_USER: ${POSTGRES_USER:-infovergne}

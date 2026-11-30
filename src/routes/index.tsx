@@ -1,7 +1,9 @@
 import { useSuspenseQuery } from '@tanstack/react-query';
 import { createFileRoute, Link } from '@tanstack/react-router';
-import { ArrowRight, Boxes, FileText, Layers, Star } from 'lucide-react';
+import { Boxes, FileText, Layers } from 'lucide-react';
 
+import { CatalogCard } from '@/components/catalog-card';
+import { StateBadge } from '@/components/state-badge';
 import { homeQuery } from '@/lib/queries';
 
 export const Route = createFileRoute('/')({
@@ -29,9 +31,13 @@ export const Route = createFileRoute('/')({
 function Home() {
   const { data } = useSuspenseQuery(homeQuery);
   const stats = [
-    { label: 'Applications', value: data.stats.apps, icon: Boxes },
-    { label: 'En fonctionnement', value: data.stats.running, icon: Layers },
-    { label: 'Espaces', value: data.stats.spaces, icon: Layers },
+    {
+      label: `Applications en fonctionnement sur ${data.stats.apps}`,
+      value: data.stats.running,
+      icon: Boxes,
+      to: '/applications' as const,
+    },
+    { label: 'Espaces', value: data.stats.spaces, icon: Layers, to: '/espaces' as const },
     { label: 'Contenus publiés', value: data.stats.docs, icon: FileText },
   ];
 
@@ -43,68 +49,89 @@ function Home() {
         <p className="mt-4 max-w-2xl text-muted-foreground">
           Toutes les petites applications du lab, leur état, et la documentation qui va avec. Connectez-vous pour retrouver vos favoris et les espaces qui vous sont réservés.
         </p>
-        <div className="mt-6 flex flex-wrap gap-3">
-          <Link to="/applications" className="inline-flex items-center gap-2 rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground">
-            Voir les applications <ArrowRight className="size-4" />
-          </Link>
-          <Link to="/espaces" className="inline-flex items-center gap-2 rounded-md border border-border px-4 py-2 text-sm">
-            Parcourir les espaces
-          </Link>
-        </div>
       </section>
 
-      <section className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
-        {stats.map((stat) => (
-          <div key={stat.label} className="surface p-4">
-            <stat.icon className="size-4 text-primary" aria-hidden />
-            <p className="mt-2 font-mono text-2xl">{stat.value}</p>
-            <p className="text-xs text-muted-foreground">{stat.label}</p>
-          </div>
-        ))}
-      </section>
+      <section className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-3">
+        {stats.map((stat) => {
+          const content = (
+            <>
+              <stat.icon className="size-4 text-primary" aria-hidden />
+              <p className="mt-2 font-mono text-2xl">{stat.value}</p>
+              <p className="text-xs text-muted-foreground">{stat.label}</p>
+            </>
+          );
 
-      <section className="mt-10 grid gap-6 lg:grid-cols-[2fr_1fr]">
-        <div>
-          <h2 className="text-xl">Derniers contenus</h2>
-          <div className="mt-4 grid gap-3 sm:grid-cols-2">
-            {data.latest.map((doc) => (
-              <Link
-                key={doc.id}
-                to={doc.space_type === 'blog' ? '/blog/$space/$slug' : '/wiki/$space/$slug'}
-                params={{ space: doc.space_slug, slug: doc.slug }}
-                className="surface block p-4 transition-colors hover:border-primary"
-              >
-                <p className="font-mono text-xs text-primary">{doc.space_name}</p>
-                <p className="mt-1 font-medium">{doc.title}</p>
-                <p className="mt-1 line-clamp-2 text-sm text-muted-foreground">{doc.excerpt}</p>
-              </Link>
-            ))}
-            {data.latest.length === 0 ? <p className="text-sm text-muted-foreground">Aucun contenu publié pour le moment.</p> : null}
-          </div>
-        </div>
-
-        <aside>
-          <h2 className="flex items-center gap-2 text-xl">
-            <Star className="size-4 text-primary" aria-hidden />
-            {data.favoritesArePersonal ? 'Vos favoris' : 'Favoris'}
-          </h2>
-          <ul className="mt-4 space-y-2">
-            {data.favorites.map((fav) => (
-              <li key={fav.id}>
-                <a href={fav.href} target="_blank" rel="noopener noreferrer" className="surface flex items-center justify-between p-3 text-sm transition-colors hover:border-primary">
-                  <span>{fav.label}</span>
-                  <ArrowRight className="size-4 text-muted-foreground" aria-hidden />
-                </a>
-              </li>
-            ))}
-            {data.favorites.length === 0 ? <li className="text-sm text-muted-foreground">Aucun favori configuré.</li> : null}
-          </ul>
-          {data.user ? (
-            <Link to="/favoris" className="mt-3 inline-block text-sm text-primary underline underline-offset-4">
-              Gérer mes favoris
+          return stat.to ? (
+            <Link key={stat.label} to={stat.to} className="surface block p-4 transition-colors hover:border-primary">
+              {content}
             </Link>
-          ) : null}
-        </aside>
+          ) : (
+            <div key={stat.label} className="surface p-4">
+              {content}
+            </div>
+          );
+        })}
+      </section>
+
+      {data.pinnedApps.length > 0 ? (
+        <section className="mt-10">
+          <div className="flex items-center justify-between">
+            <h2 className="text-xl">Applications épinglées</h2>
+            <Link to="/applications" className="text-sm text-primary hover:underline">
+              Tout voir
+            </Link>
+          </div>
+          <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {data.pinnedApps.map((app) => (
+              <CatalogCard
+                key={app.id}
+                name={app.name}
+                href={app.url}
+                description={app.description}
+                category={app.category}
+                tags={app.tags}
+                imageUrl={app.image_url}
+                rightSlot={<StateBadge state={app.state} />}
+              />
+            ))}
+          </div>
+        </section>
+      ) : null}
+
+      {data.pinnedFavorites.length > 0 ? (
+        <section className="mt-10">
+          <div className="flex items-center justify-between">
+            <h2 className="text-xl">Favoris épinglés</h2>
+            <Link to="/favoris" className="text-sm text-primary hover:underline">
+              Tout voir
+            </Link>
+          </div>
+          <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {data.pinnedFavorites.map((fav) => (
+              <CatalogCard key={fav.id} name={fav.label} href={fav.href} description={fav.description} category={fav.category} tags={fav.tags} imageUrl={fav.image_url} />
+            ))}
+          </div>
+        </section>
+      ) : null}
+
+
+      <section className="mt-10">
+        <h2 className="text-xl">Derniers contenus</h2>
+        <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          {data.latest.map((doc) => (
+            <Link
+              key={doc.id}
+              to={doc.space_type === 'blog' ? '/blog/$space/$slug' : '/wiki/$space/$slug'}
+              params={{ space: doc.space_slug, slug: doc.slug }}
+              className="surface block p-4 transition-colors hover:border-primary"
+            >
+              <p className="font-mono text-xs text-primary">{doc.space_name}</p>
+              <p className="mt-1 font-medium">{doc.title}</p>
+              <p className="mt-1 line-clamp-2 text-sm text-muted-foreground">{doc.excerpt}</p>
+            </Link>
+          ))}
+          {data.latest.length === 0 ? <p className="text-sm text-muted-foreground">Aucun contenu publié pour le moment.</p> : null}
+        </div>
       </section>
     </div>
   );

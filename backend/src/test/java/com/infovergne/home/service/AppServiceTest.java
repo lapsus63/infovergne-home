@@ -40,6 +40,30 @@ class AppServiceTest {
     }
 
     @Test
+    void create_preservesImageUrl() {
+        AppEntry app = new AppEntry();
+        app.setName("Nextcloud");
+        app.setImageUrl("https://example.com/nextcloud.png");
+        when(appRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+
+        AppEntry result = appService.create(app, "user1");
+
+        assertThat(result.getImageUrl()).isEqualTo("https://example.com/nextcloud.png");
+    }
+
+    @Test
+    void create_preservesPinnedToHome() {
+        AppEntry app = new AppEntry();
+        app.setName("Home Assistant");
+        app.setPinnedToHome(true);
+        when(appRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+
+        AppEntry result = appService.create(app, "user1");
+
+        assertThat(result.isPinnedToHome()).isTrue();
+    }
+
+    @Test
     void update_preservesStateFromExisting() {
         AppEntry existing = new AppEntry();
         existing.setId("app1");

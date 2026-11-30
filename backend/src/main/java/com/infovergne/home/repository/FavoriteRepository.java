@@ -26,9 +26,11 @@ public class FavoriteRepository {
         fav.setPosition(rs.getInt("position"));
         fav.setCategory(rs.getString("category"));
         fav.setDescription(rs.getString("description"));
+        fav.setImageUrl(rs.getString("image_url"));
         fav.setTags(arrayToList(rs.getArray("tags")));
         fav.setVisibility(rs.getString("visibility"));
         fav.setAllowedRoles(arrayToList(rs.getArray("allowed_roles")));
+        fav.setPinnedToHome(rs.getBoolean("pinned_to_home"));
         return fav;
     };
 
@@ -42,18 +44,25 @@ public class FavoriteRepository {
 
     public Favorite save(Favorite fav) {
         jdbcTemplate.update("""
-            INSERT INTO favorites (id, user_id, label, href, kind, position, category, description, tags, visibility, allowed_roles)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            INSERT INTO favorites (id, user_id, label, href, kind, position, category, description, image_url, tags, visibility, allowed_roles, pinned_to_home)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT (id) DO UPDATE SET
                 label = EXCLUDED.label, href = EXCLUDED.href, kind = EXCLUDED.kind,
                 position = EXCLUDED.position, category = EXCLUDED.category,
-                description = EXCLUDED.description, tags = EXCLUDED.tags,
-                visibility = EXCLUDED.visibility, allowed_roles = EXCLUDED.allowed_roles
+                description = EXCLUDED.description, image_url = EXCLUDED.image_url, tags = EXCLUDED.tags,
+                visibility = EXCLUDED.visibility, allowed_roles = EXCLUDED.allowed_roles,
+                pinned_to_home = EXCLUDED.pinned_to_home
             """,
             fav.getId(), fav.getUserId(), fav.getLabel(), fav.getHref(), fav.getKind(),
-            fav.getPosition(), fav.getCategory(), fav.getDescription(),
-            listToArray(fav.getTags()), fav.getVisibility(), listToArray(fav.getAllowedRoles()));
+            fav.getPosition(), nullToEmpty(fav.getCategory()), nullToEmpty(fav.getDescription()),
+            nullToEmpty(fav.getImageUrl()), listToArray(fav.getTags()),
+            fav.getVisibility() != null ? fav.getVisibility() : "public", listToArray(fav.getAllowedRoles()),
+            fav.isPinnedToHome());
         return fav;
+    }
+
+    private static String nullToEmpty(String value) {
+        return value != null ? value : "";
     }
 
     public int countByCategory(String category) {

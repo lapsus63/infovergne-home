@@ -46,7 +46,8 @@ public class SecurityConfig {
                     "/api/public/**",
                     "/api/rss/**",
                     "/swagger-ui/**",
-                    "/v3/api-docs/**"
+                    "/v3/api-docs/**",
+                    "/uploads/**"
                 ).permitAll()
                 
                 // Endpoints API protégés

@@ -1,6 +1,23 @@
 import type { AppEntry, Category, Doc, Favorite, MediaItem, SiteSettings, Space } from './types';
 
-const API_BASE = (import.meta.env['VITE_API_URL'] as string | undefined) ?? 'http://localhost:8080/api';
+export function getApiBase(): string {
+  if (typeof window === 'undefined') {
+    // Côté serveur (SSR / Server Functions exécutées dans dc-app-frontend)
+    return (
+      process.env['INTERNAL_API_URL'] ?? process.env['BACKEND_URL'] ?? process.env['API_URL'] ?? (process.env['NODE_ENV'] === 'production' ? 'http://backend:8080/api' : 'http://localhost:8080/api')
+    );
+  }
+
+  // Côté client (navigateur)
+  const envUrl = import.meta.env['VITE_API_URL'] as string | undefined;
+  if (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') {
+    return envUrl || 'http://localhost:8080/api';
+  }
+  if (envUrl && !envUrl.includes('localhost') && !envUrl.includes('127.0.0.1')) {
+    return envUrl;
+  }
+  return '/api';
+}
 
 let _getToken: (() => string | null) | null = null;
 
@@ -8,9 +25,38 @@ export function setTokenProvider(fn: () => string | null) {
   _getToken = fn;
 }
 
+/** Jeton navigateur, sinon Authorization de la requête server function en cours. */
+async function resolveToken(): Promise<string | null> {
+  const fromProvider = _getToken?.();
+  if (fromProvider) return fromProvider;
+  if (typeof window !== 'undefined') return null;
+  try {
+    const { getRequest } = await import('@tanstack/react-start/server');
+    const header = getRequest().headers.get('authorization') ?? '';
+    if (header.toLowerCase().startsWith('bearer ')) return header.slice(7).trim();
+  } catch {
+    // Hors contexte requête (build, scripts…)
+  }
+  return null;
+}
+
+function messageFromHttpError(status: number, statusText: string, body: unknown): string {
+  const obj = body != null && typeof body === 'object' ? (body as { message?: string; error?: string; detail?: string }) : null;
+  const raw = (obj?.message || obj?.detail || obj?.error || statusText || '').trim();
+  if (raw) return raw;
+  if (status === 401) return 'Non authentifié (jeton manquant ou expiré)';
+  if (status === 403) return 'Accès refusé';
+  return `Erreur HTTP ${status}`;
+}
+
+async function throwHttpError(response: Response): Promise<never> {
+  const err = await response.json().catch(() => null);
+  throw new Error(messageFromHttpError(response.status, response.statusText, err));
+}
+
 async function api<T>(path: string, options?: RequestInit): Promise<T> {
-  const token = _getToken?.();
-  const response = await fetch(`${API_BASE}${path}`, {
+  const token = await resolveToken();
+  const response = await fetch(`${getApiBase()}${path}`, {
     ...options,
     headers: {
       'Content-Type': 'application/json',
@@ -18,10 +64,7 @@ async function api<T>(path: string, options?: RequestInit): Promise<T> {
       ...options?.headers,
     },
   });
-  if (!response.ok) {
-    const err = await response.json().catch(() => ({ message: response.statusText }));
-    throw new Error((err as { message?: string }).message ?? response.statusText);
-  }
+  if (!response.ok) await throwHttpError(response);
   if (response.status === 204) return undefined as T;
   return response.json() as Promise<T>;
 }
@@ -35,8 +78,7 @@ export const spacesApi = {
   create: (space: Space) => api<Space>('/spaces', { method: 'POST', body: JSON.stringify(space) }),
   update: (slug: string, space: Space) => api<Space>(`/spaces/${slug}`, { method: 'PUT', body: JSON.stringify(space) }),
   delete: (slug: string) => api<void>(`/spaces/${slug}`, { method: 'DELETE' }),
-  getDeletionImpact: (id: string) =>
-    api<{ spaceName: string; spaceType: string; docsCount: number; publishedDocsCount: number }>(`/spaces/by-id/${id}/deletion-impact`),
+  getDeletionImpact: (id: string) => api<{ spaceName: string; spaceType: string; docsCount: number; publishedDocsCount: number }>(`/spaces/by-id/${id}/deletion-impact`),
 };
 
 /* -------------------------------------------------------------------------------------- */
@@ -68,8 +110,7 @@ export const appsApi = {
 export const categoriesApi = {
   list: () => api<Category[]>('/categories'),
   create: (name: string) => api<Category>('/categories', { method: 'POST', body: JSON.stringify({ name }) }),
-  update: (id: string, name: string, position?: number) =>
-    api<Category>(`/categories/${id}`, { method: 'PUT', body: JSON.stringify({ name, position }) }),
+  update: (id: string, name: string, position?: number) => api<Category>(`/categories/${id}`, { method: 'PUT', body: JSON.stringify({ name, position }) }),
   delete: (id: string) => api<void>(`/categories/${id}`, { method: 'DELETE' }),
 };
 
@@ -79,8 +120,7 @@ export const categoriesApi = {
 
 export const favoritesApi = {
   listPublic: () => api<Favorite[]>('/favorites/public'),
-  savePublic: (favorites: Favorite[]) =>
-    api<Favorite[]>('/favorites/public', { method: 'PUT', body: JSON.stringify(favorites) }),
+  savePublic: (favorites: Favorite[]) => api<Favorite[]>('/favorites/public', { method: 'PUT', body: JSON.stringify(favorites) }),
 };
 
 /* -------------------------------------------------------------------------------------- */
@@ -89,24 +129,20 @@ export const favoritesApi = {
 
 export const mediaApi = {
   list: () => api<MediaItem[]>('/media'),
-  upload: (file: File, name: string, width: number, height: number) => {
-    const token = _getToken?.();
+  upload: async (file: File, name: string, width: number, height: number) => {
+    const token = await resolveToken();
     const form = new FormData();
     form.append('file', file);
     form.append('name', name);
     form.append('width', String(width));
     form.append('height', String(height));
-    return fetch(`${API_BASE}/media/upload`, {
+    const response = await fetch(`${getApiBase()}/media/upload`, {
       method: 'POST',
       headers: token ? { Authorization: `Bearer ${token}` } : {},
       body: form,
-    }).then(async (r) => {
-      if (!r.ok) {
-        const err = await r.json().catch(() => ({ message: r.statusText }));
-        throw new Error((err as { message?: string }).message ?? r.statusText);
-      }
-      return r.json() as Promise<MediaItem>;
     });
+    if (!response.ok) await throwHttpError(response);
+    return response.json() as Promise<MediaItem>;
   },
   delete: (id: string) => api<void>(`/media/${id}`, { method: 'DELETE' }),
 };

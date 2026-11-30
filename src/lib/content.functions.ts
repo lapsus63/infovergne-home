@@ -64,14 +64,17 @@ export const getHome = createServerFn({ method: 'GET' }).handler(async () => {
   const readableApps = apps.filter((a) => canRead(a, user));
   const published = visibleDocs(docs, spaces, user).filter((d) => d.status === 'published');
   const mine = user ? favorites.filter((f) => f.user_id === user.id) : [];
-  const publicFavs = favorites.filter((f) => f.user_id === null && canRead(f, user));
+  const publicFavs = favorites.filter((f) => ((f.user_id === null && canRead(f, user)) || f.visibility === 'public'));
   const chosen = mine.length ? mine : publicFavs;
+  const sortedFavs = chosen.sort((a, b) => a.position - b.position);
 
   return {
     user,
     settings,
     spaces: readableSpaces,
-    favorites: chosen.sort((a, b) => a.position - b.position),
+    favorites: sortedFavs,
+    pinnedApps: readableApps.filter((a) => a.pinned_to_home),
+    pinnedFavorites: sortedFavs.filter((f) => f.pinned_to_home),
     favoritesArePersonal: mine.length > 0,
     latest: published
       .sort((a, b) => b.published_at.localeCompare(a.published_at))
@@ -171,26 +174,26 @@ export const getMemo = createServerFn({ method: 'GET' }).handler(async () => {
   const { renderDocument } = await import('./render.server');
   const { canRead } = await import('./types');
   const { user } = await context();
-  
+
   const [settings, spaces, docs] = await Promise.all([db.getSettings(), db.listSpaces(), db.listDocs()]);
-  
+
   if (!settings.memo_doc_id) return { doc: null, html: '' };
-  
+
   const doc = docs.find((d) => d.id === settings.memo_doc_id);
   if (!doc) return { doc: null, html: '' };
-  
+
   // Vérifier que le document est publié et accessible
   if (doc.status !== 'published') return { doc: null, html: '' };
   if (!canRead(doc, user)) return { doc: null, html: '' };
-  
+
   const space = spaces.find((s) => s.slug === doc.space_slug);
   if (!space) return { doc: null, html: '' };
-  
+
   const rendered = renderDocument(doc.body);
-  
-  return { 
+
+  return {
     doc: toPublic(doc, spaces),
-    html: rendered.html
+    html: rendered.html,
   };
 });
 
@@ -209,7 +212,7 @@ export const search = createServerFn({ method: 'GET' })
         const backendUrl = process.env['API_URL'] ?? 'http://localhost:8080/api';
         const res = await fetch(`${backendUrl}/search?q=${encodeURIComponent(query)}`);
         if (res.ok) {
-          const json = await res.json() as { results: { kind: string; title: string; href: string; context: string; snippet: string; score: number }[] };
+          const json = (await res.json()) as { results: { kind: string; title: string; href: string; context: string; snippet: string; score: number }[] };
           return json;
         }
       } catch {
@@ -267,11 +270,14 @@ export const search = createServerFn({ method: 'GET' })
 export const getMyFavorites = createServerFn({ method: 'GET' }).handler(async () => {
   const db = await import('./db.server');
   const { user } = await context();
-  const favorites = await db.listFavorites();
+  const [favorites, categories, media] = await Promise.all([db.listFavorites(), db.listCategories(), user ? db.listMedia() : Promise.resolve([])]);
   return {
     personal: user ? favorites.filter((f) => f.user_id === user.id).sort((a, b) => a.position - b.position) : [],
-    publicList: favorites.filter((f) => f.user_id === null).sort((a, b) => a.position - b.position),
+    publicList: favorites.filter((f) => ((f.user_id === null && canRead(f, user)) || f.visibility === 'public')).sort((a, b) => a.position - b.position),
+    categories,
+    media,
     signedIn: !!user,
+    admin: isAdmin(user),
   };
 });
 
@@ -281,10 +287,13 @@ export const saveMyFavorites = createServerFn({ method: 'POST' })
     const db = await import('./db.server');
     const { user } = await context();
     if (!user) throw new Error('Connexion requise');
+    const existing = await db.listFavorites();
+    const foreignIds = new Set(existing.filter((f) => f.user_id !== user.id).map((f) => f.id));
     await db.deleteFavoritesFor(user.id);
     let position = 1;
     for (const fav of data.favorites) {
-      await db.upsertRow('favorites', { ...fav, user_id: user.id, position: position++ });
+      const id = foreignIds.has(fav.id) ? crypto.randomUUID() : fav.id;
+      await db.upsertRow('favorites', { ...fav, id, user_id: user.id, position: position++ });
     }
     return { ok: true };
   });

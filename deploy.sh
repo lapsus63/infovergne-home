@@ -98,7 +98,7 @@ fi
 info "Déploiement vers ${TARGET_DIR}…"
 
 # Créer la structure de destination
-mkdir -p "${TARGET_DIR}"/{frontend,backend}
+mkdir -p "${TARGET_DIR}"/{frontend,backend,backend/uploads}
 mkdir -p "${COMPOSE_DIR}/agent"
 
 # Copier le frontend compilé (dist/ contient client et server SSR auto-porteur)

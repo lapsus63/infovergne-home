@@ -1,9 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { createFileRoute } from '@tanstack/react-router';
-import { Copy, Pencil, Plus, Save, Settings, Trash2, X } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { Pencil, Plus, Save, Settings, Trash2, X } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 
+import { appToFormValues, EntryAdminCard, EntryForm, favoriteToFormValues, formValuesToApp, formValuesToFavorite, type EntryFormValues } from '@/components/app-favorite-form';
 import { RichContent } from '@/components/rich-content';
 import {
   addMedia,
@@ -22,7 +23,7 @@ import {
   saveSpace,
 } from '@/lib/admin.functions';
 import { adminQuery } from '@/lib/queries';
-import { slugify, spaceRoleNames, type AppEntry, type Category, type Doc, type Favorite, type MediaItem, type SiteSettings, type Space } from '@/lib/types';
+import { canRead, slugify, spaceRoleNames, type AppEntry, type Category, type Doc, type Favorite, type MediaItem, type SiteSettings, type Space } from '@/lib/types';
 import { useAuth } from '@/lib/use-auth';
 
 export const Route = createFileRoute('/admin')({
@@ -91,9 +92,9 @@ function AdminPage() {
       <div className="mt-6">
         {tab === 'Contenus' ? <DocsPanel docs={data.docs} spaces={data.spaces} media={data.media} /> : null}
         {tab === 'Espaces' ? <SpacesPanel spaces={data.spaces} /> : null}
-        {tab === 'Applications' ? <AppsPanel apps={data.apps} categories={data.categories ?? []} /> : null}
+        {tab === 'Applications' ? <AppsPanel apps={data.apps} categories={data.categories ?? []} media={data.media} /> : null}
         {tab === 'Médias' ? <MediaPanel media={data.media} /> : null}
-        {tab === 'Favoris' ? <FavoritesPanel favorites={data.favorites} categories={data.categories ?? []} /> : null}
+        {tab === 'Favoris' ? <FavoritesPanel favorites={data.favorites} categories={data.categories ?? []} media={data.media} /> : null}
         {tab === 'Réglages' ? <SettingsPanel settings={data.settings} spaces={data.spaces} docs={data.docs} backups={data.backups} /> : null}
       </div>
     </div>
@@ -141,7 +142,7 @@ function DocsPanel({ docs, spaces, media }: { docs: Doc[]; spaces: Space[]; medi
       setOriginal(current);
       refresh();
     },
-    onError: (e: Error) => toast.error(e.message),
+    onError: (e: unknown) => toast.error(e instanceof Error ? e.message : String(e)),
   });
   const del = useMutation({
     mutationFn: (id: string) => removeDoc({ data: { id } }),
@@ -210,7 +211,7 @@ function DocsPanel({ docs, spaces, media }: { docs: Doc[]; spaces: Space[]; medi
   // Gestion de la touche Escape
   useEffect(() => {
     if (!current) return;
-    
+
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.preventDefault();
@@ -225,7 +226,7 @@ function DocsPanel({ docs, spaces, media }: { docs: Doc[]; spaces: Space[]; medi
         }
       }
     };
-    
+
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [current, hasChanges]);
@@ -402,7 +403,7 @@ function SpacesPanel({ spaces }: { spaces: Space[] }) {
       setDraft(null);
       refresh();
     },
-    onError: (e: Error) => toast.error(e.message),
+    onError: (e: unknown) => toast.error(e instanceof Error ? e.message : String(e)),
   });
   const del = useMutation({
     mutationFn: (id: string) => removeSpace({ data: { id } }),
@@ -414,15 +415,15 @@ function SpacesPanel({ spaces }: { spaces: Space[] }) {
       }
       refresh();
     },
-    onError: (e: Error) => toast.error(e.message),
+    onError: (e: unknown) => toast.error(e instanceof Error ? e.message : String(e)),
   });
 
   const handleDelete = async (space: Space) => {
     try {
       const impact = await getSpaceDeletionImpact({ data: { id: space.id } });
-      
+
       let message = `Voulez-vous vraiment supprimer l'espace « ${impact.spaceName} » (${impact.spaceType}) ?`;
-      
+
       if (impact.docsCount > 0) {
         message += `\n\n⚠️ Cela supprimera également ${impact.docsCount} page(s) associée(s)`;
         if (impact.publishedDocsCount > 0) {
@@ -431,7 +432,7 @@ function SpacesPanel({ spaces }: { spaces: Space[] }) {
           message += '.';
         }
       }
-      
+
       if (window.confirm(message)) {
         del.mutate(space.id);
       }
@@ -490,9 +491,9 @@ function SpacesPanel({ spaces }: { spaces: Space[] }) {
           </div>
           <div>
             <p className={label}>Adresse{spaces.find((s) => s.id === draft.id) ? ' (non modifiable)' : ''}</p>
-            <input 
-              className={field} 
-              value={draft.slug} 
+            <input
+              className={field}
+              value={draft.slug}
               onChange={(e) => setDraft({ ...draft, slug: slugify(e.target.value) })}
               readOnly={!!spaces.find((s) => s.id === draft.id)}
               disabled={!!spaces.find((s) => s.id === draft.id)}
@@ -608,7 +609,7 @@ function CategoryManagerModal({ categories, isOpen, onClose, onSelectCategory }:
         onSelectCategory(vars.category.name);
       }
     },
-    onError: (e: Error) => toast.error(e.message),
+    onError: (e: unknown) => toast.error(e instanceof Error ? e.message : String(e)),
   });
 
   const removeMut = useMutation({
@@ -617,7 +618,7 @@ function CategoryManagerModal({ categories, isOpen, onClose, onSelectCategory }:
       toast.success('Catégorie supprimée');
       refresh();
     },
-    onError: (e: Error) => toast.error(e.message),
+    onError: (e: unknown) => toast.error(e instanceof Error ? e.message : String(e)),
   });
 
   if (!isOpen) return null;
@@ -793,9 +794,10 @@ function CategorySelect({ value, onChange, categories }: { value: string; onChan
 
 /* ----------------------------- applications ---------------------------- */
 
-function AppsPanel({ apps, categories }: { apps: AppEntry[]; categories: Category[] }) {
+function AppsPanel({ apps, categories, media = [] }: { apps: AppEntry[]; categories: Category[]; media?: MediaItem[] }) {
   const refresh = useRefresh();
-  const [draft, setDraft] = useState<AppEntry | null>(null);
+  const { user } = useAuth();
+  const [draft, setDraft] = useState<EntryFormValues | null>(null);
   const save = useMutation({
     mutationFn: (app: AppEntry) => saveApp({ data: { app } }),
     onSuccess: () => {
@@ -803,15 +805,27 @@ function AppsPanel({ apps, categories }: { apps: AppEntry[]; categories: Categor
       setDraft(null);
       refresh();
     },
-    onError: (e: Error) => toast.error(e.message),
+    onError: (e: unknown) => toast.error(e instanceof Error ? e.message : String(e)),
   });
   const del = useMutation({
     mutationFn: (id: string) => removeApp({ data: { id } }),
     onSuccess: () => {
       toast.success('Application supprimée');
+      setDraft(null);
       refresh();
     },
   });
+
+  // Applications ayant une image et accessibles à l'utilisateur actuel
+  const draftId = draft?.id;
+  const accessibleAppsWithImages = useMemo(() => {
+    if (!draftId) return [];
+    return apps
+      .filter((a) => a.id !== draftId && !!a.image_url && a.image_url.trim() !== '' && canRead(a, user))
+      .map((a) => ({ id: a.id, name: a.name, category: a.category, image_url: a.image_url! }));
+  }, [apps, draftId, user]);
+
+  const isExisting = !!draft && apps.some((a) => a.id === draft.id);
 
   return (
     <div className="space-y-4">
@@ -821,15 +835,15 @@ function AppsPanel({ apps, categories }: { apps: AppEntry[]; categories: Categor
           setDraft({
             id: crypto.randomUUID(),
             name: '',
-            description: '',
             category: categories[0]?.name ?? 'Outils',
             url: '',
-            tags: [],
             container_name: '',
+            description: '',
+            image_url: '',
+            tags: [],
             visibility: 'public',
             allowed_roles: [],
-            state: 'unknown',
-            state_at: new Date().toISOString(),
+            pinned_to_home: false,
           })
         }
       >
@@ -837,132 +851,42 @@ function AppsPanel({ apps, categories }: { apps: AppEntry[]; categories: Categor
       </button>
 
       {draft ? (
-        <div className="surface grid gap-3 p-4 sm:grid-cols-2">
-          <div className="flex items-center justify-between border-b border-border pb-2 sm:col-span-2">
-            <h3 className="font-medium">
-              {apps.some((a) => a.id === draft.id) ? `Modifier « ${draft.name || 'Application'} »` : 'Nouvelle application'}
-            </h3>
-            <button type="button" onClick={() => setDraft(null)} className="text-xs text-muted-foreground hover:text-foreground">
-              Fermer
-            </button>
-          </div>
-          <div>
-            <p className={label}>Nom</p>
-            <input className={field} value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} />
-          </div>
-          <div>
-            <p className={label}>Catégorie</p>
-            <CategorySelect value={draft.category} onChange={(cat) => setDraft({ ...draft, category: cat })} categories={categories} />
-          </div>
-          <div>
-            <p className={label}>Lien d'accès</p>
-            <input className={field} value={draft.url} onChange={(e) => setDraft({ ...draft, url: e.target.value })} />
-          </div>
-          <div>
-            <p className={label}>Nom du conteneur</p>
-            <input className={field} value={draft.container_name} onChange={(e) => setDraft({ ...draft, container_name: e.target.value })} />
-          </div>
-          <div className="sm:col-span-2">
-            <p className={label}>Description</p>
-            <input className={field} value={draft.description} onChange={(e) => setDraft({ ...draft, description: e.target.value })} />
-          </div>
-          <div>
-            <p className={label}>Tags</p>
-            <input
-              className={field}
-              value={draft.tags.join(', ')}
-              onChange={(e) =>
-                setDraft({
-                  ...draft,
-                  tags: e.target.value
-                    .split(',')
-                    .map((t) => t.trim())
-                    .filter(Boolean),
-                })
-              }
-            />
-          </div>
-          <div>
-            <p className={label}>Visibilité</p>
-            <select className={field} value={draft.visibility} onChange={(e) => setDraft({ ...draft, visibility: e.target.value as AppEntry['visibility'] })}>
-              <option value="public">public</option>
-              <option value="restricted">réservé</option>
-            </select>
-          </div>
-          <div>
-            <p className={label}>Rôles autorisés</p>
-            <input
-              className={field}
-              value={draft.allowed_roles.join(', ')}
-              onChange={(e) =>
-                setDraft({
-                  ...draft,
-                  allowed_roles: e.target.value
-                    .split(',')
-                    .map((r) => r.trim().toUpperCase())
-                    .filter(Boolean),
-                })
-              }
-            />
-          </div>
-          <div className="flex gap-3 sm:col-span-2">
-            <button className={primaryBtn} onClick={() => save.mutate(draft)} disabled={save.isPending}>
-              <Save className="size-4" /> {save.isPending ? 'Enregistrement…' : 'Enregistrer'}
-            </button>
-            {apps.some((a) => a.id === draft.id) ? (
-              <button 
-                className={ghostBtn} 
-                onClick={() => {
-                  if (window.confirm(`Supprimer l'application « ${draft.name} » ?`)) {
-                    del.mutate(draft.id);
-                  }
-                }}
-              >
-                <Trash2 className="size-4 text-destructive" /> Supprimer
-              </button>
-            ) : null}
-            <button className={ghostBtn} onClick={() => setDraft(null)}>
-              Annuler
-            </button>
-          </div>
-        </div>
+        <EntryForm
+          kind="app"
+          title={isExisting ? `Modifier « ${draft.name || 'Application'} »` : 'Nouvelle application'}
+          values={draft}
+          categories={categories}
+          otherItemsWithImages={accessibleAppsWithImages}
+          media={media}
+          saving={save.isPending}
+          isExisting={isExisting}
+          renderCategoryInput={(val, onChange) => <CategorySelect value={val} onChange={onChange} categories={categories} />}
+          onChange={setDraft}
+          onSave={() => {
+            const existing = apps.find((a) => a.id === draft.id);
+            save.mutate(formValuesToApp(draft, existing));
+          }}
+          onDelete={() => del.mutate(draft.id)}
+          onCancel={() => setDraft(null)}
+        />
       ) : null}
 
       <ul className="grid gap-3 sm:grid-cols-2">
-        {[...apps].sort((a, b) => a.name.localeCompare(b.name, 'fr', { sensitivity: 'base' })).map((app) => (
-          <li key={app.id} className="surface flex items-start justify-between gap-2 p-4">
-            <div>
-              <p className="font-mono">{app.name}</p>
-              <div className="flex gap-2 items-center">
-                <span className="text-xs px-2 py-0.5 rounded-md bg-primary/10 text-primary">{app.category}</span>
-                <span className="text-xs text-muted-foreground">{app.state}</span>
-              </div>
-            </div>
-            <div className="flex gap-2">
-              <button className={ghostBtn} onClick={() => setDraft(app)}>
-                Modifier
-              </button>
-              <button
-                className={ghostBtn}
-                onClick={() =>
-                  setDraft({
-                    ...app,
-                    id: crypto.randomUUID(),
-                    state: 'unknown',
-                    state_at: new Date().toISOString(),
-                  })
-                }
-                aria-label={`Dupliquer ${app.name}`}
-                title="Dupliquer"
-              >
-                <Copy className="size-4" />
-              </button>
-              <button className={ghostBtn} onClick={() => del.mutate(app.id)} aria-label="Supprimer">
-                <Trash2 className="size-4 text-destructive" />
-              </button>
-            </div>
-          </li>
-        ))}
+        {[...apps]
+          .sort((a, b) => a.name.localeCompare(b.name, 'fr', { sensitivity: 'base' }))
+          .map((app) => (
+            <EntryAdminCard
+              key={app.id}
+              name={app.name}
+              category={app.category}
+              badge={app.state}
+              imageUrl={app.image_url}
+              pinnedToHome={app.pinned_to_home}
+              onEdit={() => setDraft(appToFormValues(app))}
+              onDuplicate={() => setDraft({ ...appToFormValues(app), id: crypto.randomUUID() })}
+              onDelete={() => del.mutate(app.id)}
+            />
+          ))}
       </ul>
     </div>
   );
@@ -978,7 +902,7 @@ function MediaPanel({ media }: { media: MediaItem[] }) {
       toast.success('Image ajoutée');
       refresh();
     },
-    onError: (e: Error) => toast.error(e.message),
+    onError: (e: unknown) => toast.error(e instanceof Error ? e.message : String(e)),
   });
   const del = useMutation({
     mutationFn: (id: string) => removeMedia({ data: { id } }),
@@ -1057,136 +981,111 @@ function MediaPanel({ media }: { media: MediaItem[] }) {
 
 type FavItem = Omit<Favorite, 'user_id'>;
 
-function emptyFav(position: number): FavItem {
-  return {
-    id: crypto.randomUUID(),
-    label: '',
-    href: '',
-    kind: 'link',
-    position,
-    category: '',
-    description: '',
-    tags: [],
-    visibility: 'public',
-    allowed_roles: [],
-  };
-}
-
-function FavoriteRow({
-  item,
-  index,
-  categories,
-  onChange,
-  onRemove,
-}: {
-  item: FavItem;
-  index: number;
-  categories: Category[];
-  onChange: (index: number, patch: Partial<FavItem>) => void;
-  onRemove: (index: number) => void;
-}) {
-  const [open, setOpen] = useState(false);
-  return (
-    <div className="surface space-y-3 p-3">
-      {/* ligne principale */}
-      <div className="flex flex-wrap items-center gap-2">
-        <input className={`${field} min-w-0 flex-1 sm:w-48 sm:flex-none`} value={item.label} placeholder="Intitulé" onChange={(e) => onChange(index, { label: e.target.value })} />
-        <input className={`${field} min-w-0 flex-[2] font-mono`} value={item.href} placeholder="https://… ou /chemin-interne" onChange={(e) => onChange(index, { href: e.target.value })} />
-        {/* catégorie : sélection avec gestionnaire */}
-        <div className="min-w-[12rem] flex-1">
-          <CategorySelect value={item.category} onChange={(val) => onChange(index, { category: val })} categories={categories} />
-        </div>
-        <button type="button" className={ghostBtn} title="Options avancées" onClick={() => setOpen((o) => !o)}>
-          {open ? '▲' : '▼'}
-        </button>
-        <button type="button" className={ghostBtn} onClick={() => onRemove(index)}>
-          <Trash2 className="size-4" />
-        </button>
-      </div>
-
-      {/* options avancées */}
-      {open ? (
-        <div className="grid gap-3 sm:grid-cols-2">
-          <div className="sm:col-span-2">
-            <p className={label}>Description</p>
-            <input className={field} value={item.description} placeholder="Brève description (optionnelle)" onChange={(e) => onChange(index, { description: e.target.value })} />
-          </div>
-          <div>
-            <p className={label}>Tags (séparés par des virgules)</p>
-            <input
-              className={field}
-              value={item.tags.join(', ')}
-              onChange={(e) =>
-                onChange(index, {
-                  tags: e.target.value
-                    .split(',')
-                    .map((t) => t.trim())
-                    .filter(Boolean),
-                })
-              }
-            />
-          </div>
-          <div>
-            <p className={label}>Visibilité</p>
-            <select className={field} value={item.visibility} onChange={(e) => onChange(index, { visibility: e.target.value as Favorite['visibility'] })}>
-              <option value="public">public</option>
-              <option value="restricted">réservé</option>
-            </select>
-          </div>
-          <div className="sm:col-span-2">
-            <p className={label}>Rôles autorisés (séparés par des virgules)</p>
-            <input
-              className={field}
-              value={item.allowed_roles.join(', ')}
-              onChange={(e) =>
-                onChange(index, {
-                  allowed_roles: e.target.value
-                    .split(',')
-                    .map((r) => r.trim().toUpperCase())
-                    .filter(Boolean),
-                })
-              }
-            />
-          </div>
-        </div>
-      ) : null}
-    </div>
-  );
-}
-
-function useFavoritesState(initial: Favorite[]) {
-  const [items, setItems] = useState<FavItem[]>(initial.map(({ user_id: _u, ...rest }) => rest));
-  const onChange = (index: number, patch: Partial<FavItem>) => setItems((prev) => prev.map((it, i) => (i === index ? { ...it, ...patch } : it)));
-  const onRemove = (index: number) => setItems((prev) => prev.filter((_, i) => i !== index));
-  const onAdd = () => setItems((prev) => [...prev, emptyFav(prev.length + 1)]);
-  return { items, onChange, onRemove, onAdd };
-}
-
-function FavoritesPanel({ favorites, categories }: { favorites: Favorite[]; categories: Category[] }) {
+function FavoritesPanel({ favorites, categories, media = [] }: { favorites: Favorite[]; categories: Category[]; media?: MediaItem[] }) {
   const refresh = useRefresh();
-  const { items, onChange, onRemove, onAdd } = useFavoritesState(favorites);
+  const { user } = useAuth();
+  const [items, setItems] = useState<FavItem[]>(favorites.map(({ user_id: _u, ...rest }) => rest));
+  const [draft, setDraft] = useState<EntryFormValues | null>(null);
+
+  useEffect(() => {
+    setItems(favorites.map(({ user_id: _u, ...rest }) => rest));
+  }, [favorites]);
+
   const save = useMutation({
-    mutationFn: () => savePublicFavorites({ data: { favorites: items.filter((i) => i.label && i.href) } }),
-    onSuccess: () => {
+    mutationFn: (nextItems: FavItem[]) => savePublicFavorites({ data: { favorites: nextItems.filter((i) => i.label && i.href) } }),
+    onSuccess: (_res, nextItems) => {
+      setItems(nextItems);
       toast.success('Favoris enregistrés');
+      setDraft(null);
       refresh();
     },
-    onError: (e: Error) => toast.error(e.message),
+    onError: (e: unknown) => toast.error(e instanceof Error ? e.message : String(e)),
   });
 
+  const draftId = draft?.id;
+  const accessibleFavsWithImages = useMemo(() => {
+    if (!draftId) return [];
+    return items
+      .filter((f) => f.id !== draftId && !!f.image_url && f.image_url.trim() !== '' && canRead(f, user))
+      .map((f) => ({ id: f.id, name: f.label, category: f.category, image_url: f.image_url! }));
+  }, [items, draftId, user]);
+
+  const isExisting = !!draft && items.some((f) => f.id === draft.id);
+
+  const handleSaveDraft = () => {
+    if (!draft) return;
+    if (!draft.name.trim() || !draft.url.trim()) {
+      toast.error("Le nom et le lien d'accès sont obligatoires");
+      return;
+    }
+    const existing = items.find((f) => f.id === draft.id);
+    const savedFav = formValuesToFavorite(draft, existing ?? { position: items.length + 1, kind: 'link' });
+    const nextItems = existing ? items.map((f) => (f.id === draft.id ? savedFav : f)) : [...items, savedFav];
+    save.mutate(nextItems);
+  };
+
+  const handleDelete = (id: string) => {
+    save.mutate(items.filter((f) => f.id !== id));
+  };
+
   return (
-    <div className="space-y-3">
-      {items.map((item, index) => (
-        <FavoriteRow key={item.id} item={item} index={index} categories={categories} onChange={onChange} onRemove={onRemove} />
-      ))}
-      <div className="flex gap-3">
-        <button className={ghostBtn} onClick={onAdd}>
-          <Plus className="size-4" /> Ajouter
-        </button>
-        <button className={primaryBtn} onClick={() => save.mutate()}>
-          <Save className="size-4" /> Enregistrer
-        </button>
-      </div>
+    <div className="space-y-4">
+      <button
+        className={primaryBtn}
+        onClick={() =>
+          setDraft({
+            id: crypto.randomUUID(),
+            name: '',
+            category: categories[0]?.name ?? 'Outils',
+            url: '',
+            container_name: '',
+            description: '',
+            image_url: '',
+            tags: [],
+            visibility: 'public',
+            allowed_roles: [],
+            pinned_to_home: false,
+          })
+        }
+      >
+        <Plus className="size-4" /> Nouveau favori
+      </button>
+
+      {draft ? (
+        <EntryForm
+          kind="favorite"
+          title={isExisting ? `Modifier « ${draft.name || 'Favori'} »` : 'Nouveau favori'}
+          values={draft}
+          categories={categories}
+          otherItemsWithImages={accessibleFavsWithImages}
+          media={media}
+          saving={save.isPending}
+          isExisting={isExisting}
+          renderCategoryInput={(val, onChange) => <CategorySelect value={val} onChange={onChange} categories={categories} />}
+          onChange={setDraft}
+          onSave={handleSaveDraft}
+          onDelete={() => handleDelete(draft.id)}
+          onCancel={() => setDraft(null)}
+        />
+      ) : null}
+
+      <ul className="grid gap-3 sm:grid-cols-2">
+        {[...items]
+          .sort((a, b) => a.label.localeCompare(b.label, 'fr', { sensitivity: 'base' }))
+          .map((fav) => (
+            <EntryAdminCard
+              key={fav.id}
+              name={fav.label}
+              category={fav.category}
+              badge={fav.visibility === 'restricted' ? 'réservé' : 'public'}
+              imageUrl={fav.image_url}
+              pinnedToHome={fav.pinned_to_home}
+              onEdit={() => setDraft(favoriteToFormValues(fav))}
+              onDuplicate={() => setDraft({ ...favoriteToFormValues(fav), id: crypto.randomUUID() })}
+              onDelete={() => handleDelete(fav.id)}
+            />
+          ))}
+      </ul>
     </div>
   );
 }
@@ -1218,11 +1117,11 @@ function SettingsPanel({
       toast.success('Réglages enregistrés');
       refresh();
     },
-    onError: (e: Error) => toast.error(e.message),
+    onError: (e: unknown) => toast.error(e instanceof Error ? e.message : String(e)),
   });
 
   // Filtrer les documents publiés et publics uniquement
-  const publicDocs = docs.filter(d => d.status === 'published' && d.visibility === 'public');
+  const publicDocs = docs.filter((d) => d.status === 'published' && d.visibility === 'public');
 
   return (
     <div className="space-y-6">
@@ -1240,7 +1139,7 @@ function SettingsPanel({
           <select className={field} value={draft.memo_doc_id} onChange={(e) => setDraft({ ...draft, memo_doc_id: e.target.value })}>
             <option value="">-- Sélectionner un document publié --</option>
             {publicDocs.map((d) => {
-              const space = spaces.find(s => s.slug === d.space_slug);
+              const space = spaces.find((s) => s.slug === d.space_slug);
               return (
                 <option key={d.id} value={d.id}>
                   {d.title} ({space?.name} · {space?.type})
@@ -1251,9 +1150,7 @@ function SettingsPanel({
           {draft.memo_doc_id && !docs.find((d) => d.id === draft.memo_doc_id) ? (
             <p className="mt-1 text-xs text-destructive">⚠ Le document sélectionné n'existe plus. Veuillez en sélectionner un autre.</p>
           ) : null}
-          {publicDocs.length === 0 ? (
-            <p className="mt-1 text-xs text-muted-foreground">Aucun document publié et public disponible.</p>
-          ) : null}
+          {publicDocs.length === 0 ? <p className="mt-1 text-xs text-muted-foreground">Aucun document publié et public disponible.</p> : null}
         </div>
         <div>
           <p className={label}>Planification des sauvegardes (cron)</p>

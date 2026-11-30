@@ -52,11 +52,21 @@ public class AppService {
     }
 
     private void normalize(AppEntry app) {
-        if (app.getTags() != null) {
+        if (app.getDescription() == null) app.setDescription("");
+        if (app.getCategory() == null) app.setCategory("");
+        if (app.getUrl() == null) app.setUrl("");
+        if (app.getImageUrl() == null) app.setImageUrl("");
+        if (app.getContainerName() == null) app.setContainerName("");
+        if (app.getVisibility() == null) app.setVisibility("public");
+        if (app.getTags() == null) {
+            app.setTags(List.of());
+        } else {
             app.setTags(app.getTags().stream()
                 .map(String::trim).filter(t -> !t.isBlank()).map(String::toLowerCase).toList());
         }
-        if (app.getAllowedRoles() != null) {
+        if (app.getAllowedRoles() == null) {
+            app.setAllowedRoles(List.of());
+        } else {
             app.setAllowedRoles(app.getAllowedRoles().stream()
                 .map(String::trim).filter(r -> !r.isBlank()).map(String::toUpperCase).toList());
         }

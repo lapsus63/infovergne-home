@@ -24,6 +24,7 @@ public class AppRepository {
         app.setDescription(rs.getString("description"));
         app.setCategory(rs.getString("category"));
         app.setUrl(rs.getString("url"));
+        app.setImageUrl(rs.getString("image_url"));
         app.setTags(arrayToList(rs.getArray("tags")));
         app.setContainerName(rs.getString("container_name"));
         app.setVisibility(rs.getString("visibility"));
@@ -31,6 +32,7 @@ public class AppRepository {
         app.setState(rs.getString("state"));
         var stateAt = rs.getTimestamp("state_at");
         if (stateAt != null) app.setStateAt(stateAt.toInstant().atOffset(java.time.ZoneOffset.UTC));
+        app.setPinnedToHome(rs.getBoolean("pinned_to_home"));
         return app;
     };
 
@@ -45,19 +47,34 @@ public class AppRepository {
 
     public AppEntry save(AppEntry app) {
         String sql = """
-            INSERT INTO apps (id, name, description, category, url, tags, container_name, visibility, allowed_roles, state, state_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            INSERT INTO apps (id, name, description, category, url, tags, container_name, visibility, allowed_roles, state, state_at, image_url, pinned_to_home)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT (id) DO UPDATE SET
                 name = EXCLUDED.name, description = EXCLUDED.description, category = EXCLUDED.category,
                 url = EXCLUDED.url, tags = EXCLUDED.tags, container_name = EXCLUDED.container_name,
                 visibility = EXCLUDED.visibility, allowed_roles = EXCLUDED.allowed_roles,
-                state = EXCLUDED.state, state_at = EXCLUDED.state_at
+                state = EXCLUDED.state, state_at = EXCLUDED.state_at, image_url = EXCLUDED.image_url,
+                pinned_to_home = EXCLUDED.pinned_to_home
             RETURNING *
             """;
         return jdbcTemplate.queryForObject(sql, ROW_MAPPER,
-            app.getId(), app.getName(), app.getDescription(), app.getCategory(), app.getUrl(),
-            listToArray(app.getTags()), app.getContainerName(), app.getVisibility(),
-            listToArray(app.getAllowedRoles()), app.getState(), app.getStateAt());
+            app.getId(),
+            app.getName(),
+            nullToEmpty(app.getDescription()),
+            nullToEmpty(app.getCategory()),
+            nullToEmpty(app.getUrl()),
+            listToArray(app.getTags()),
+            nullToEmpty(app.getContainerName()),
+            app.getVisibility() != null ? app.getVisibility() : "public",
+            listToArray(app.getAllowedRoles()),
+            app.getState() != null ? app.getState() : "unknown",
+            app.getStateAt(),
+            nullToEmpty(app.getImageUrl()),
+            app.isPinnedToHome());
+    }
+
+    private static String nullToEmpty(String value) {
+        return value != null ? value : "";
     }
 
     public void delete(String id) {

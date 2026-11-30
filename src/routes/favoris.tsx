@@ -1,153 +1,209 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQueryClient, useSuspenseQuery } from '@tanstack/react-query';
 import { createFileRoute } from '@tanstack/react-router';
-import { Plus, Trash2 } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { Plus, Settings } from 'lucide-react';
+import { useMemo, useState } from 'react';
 import { toast } from 'sonner';
 
+import { EntryAdminCard, EntryForm, entryGhostBtnClass, entryPrimaryBtnClass, favoriteToFormValues, formValuesToFavorite, type EntryFormValues } from '@/components/app-favorite-form';
+import { CatalogCard } from '@/components/catalog-card';
 import { saveMyFavorites } from '@/lib/content.functions';
 import { favoritesQuery } from '@/lib/queries';
-import type { Favorite } from '@/lib/types';
+import { canRead, type Favorite } from '@/lib/types';
 import { useAuth } from '@/lib/use-auth';
 
 export const Route = createFileRoute('/favoris')({
   head: () => ({
     meta: [
-      { title: 'Mes favoris — home lab' },
+      { title: 'Favoris — home lab' },
       {
         name: 'description',
-        content: 'Liste de raccourcis personnalisée vers les applications et contenus du lab.',
+        content: 'Liste de raccourcis vers les applications, documentations et liens du lab.',
       },
-      { name: 'robots', content: 'noindex' },
-      { property: 'og:title', content: 'Mes favoris — home lab' },
+      { property: 'og:title', content: 'Favoris — home lab' },
       {
         property: 'og:description',
-        content: 'Vos raccourcis personnels vers les applications et contenus du lab.',
+        content: 'Raccourcis vers les applications et contenus du lab.',
       },
+      { property: 'og:type', content: 'website' },
     ],
   }),
+  loader: ({ context }) => context.queryClient.ensureQueryData(favoritesQuery),
   component: FavoritesPage,
 });
 
 type Item = Omit<Favorite, 'user_id'>;
 
-function FavoritesPage() {
-  const { signedIn } = useAuth();
-  const { data } = useQuery(favoritesQuery);
-  const queryClient = useQueryClient();
-  const [items, setItems] = useState<Item[]>([]);
+function emptyFavoriteDraft(defaultCategory: string): EntryFormValues {
+  return {
+    id: crypto.randomUUID(),
+    name: '',
+    category: defaultCategory,
+    url: '',
+    container_name: '',
+    description: '',
+    image_url: '',
+    tags: [],
+    visibility: 'public',
+    allowed_roles: [],
+    pinned_to_home: false,
+  };
+}
 
-  useEffect(() => {
-    if (data) setItems(data.personal.length ? data.personal : data.publicList);
-  }, [data]);
+function FavoritesPage() {
+  const { user, signedIn } = useAuth();
+  const { data } = useSuspenseQuery(favoritesQuery);
+  const queryClient = useQueryClient();
+
+  const [query, setQuery] = useState('');
+  const [category, setCategory] = useState('Toutes');
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState<EntryFormValues | null>(null);
+
+  const displayedFavorites = useMemo<Item[]>(() => {
+    const byId = new Map<string, Item>();
+    for (const f of data.publicList) {
+      if (canRead(f, user)) byId.set(f.id, f);
+    }
+    for (const f of data.personal) {
+      if (canRead(f, user)) byId.set(f.id, f);
+    }
+    return [...byId.values()];
+  }, [data.personal, data.publicList, user]);
+
+  const editableFavorites = data.personal;
+
+  const categories = useMemo(() => ['Toutes', ...[...new Set(displayedFavorites.map((f) => f.category).filter(Boolean))].sort()], [displayedFavorites]);
+
+  const filtered = displayedFavorites.filter((fav) => {
+    const matchesCategory = category === 'Toutes' || fav.category === category;
+    const haystack = `${fav.label} ${fav.description} ${fav.tags.join(' ')}`.toLowerCase();
+    return matchesCategory && haystack.includes(query.toLowerCase());
+  });
 
   const mutation = useMutation({
     mutationFn: (favorites: Item[]) => saveMyFavorites({ data: { favorites } }),
     onSuccess: () => {
       toast.success('Favoris enregistrés');
+      setDraft(null);
       void queryClient.invalidateQueries({ queryKey: ['favorites'] });
       void queryClient.invalidateQueries({ queryKey: ['home'] });
     },
-    onError: () => toast.error('Enregistrement impossible'),
+    onError: (e: unknown) => toast.error(e instanceof Error ? e.message : 'Enregistrement impossible'),
   });
 
-  const allCategories = [...new Set(items.map((i) => i.category).filter(Boolean))];
+  const handleSaveDraft = () => {
+    if (!draft) return;
+    if (!draft.name.trim() || !draft.url.trim()) {
+      toast.error("Le nom et le lien d'accès sont obligatoires");
+      return;
+    }
+    const existing = editableFavorites.find((f) => f.id === draft.id);
+    const savedItem = formValuesToFavorite(draft, existing ?? { position: editableFavorites.length + 1, kind: 'link' });
+    const nextList = existing ? editableFavorites.map((f) => (f.id === draft.id ? savedItem : f)) : [...editableFavorites, savedItem];
+    mutation.mutate(nextList);
+  };
 
-  const update = (index: number, patch: Partial<Item>) => setItems((prev) => prev.map((it, i) => (i === index ? { ...it, ...patch } : it)));
+  const handleDelete = (id: string) => {
+    const nextList = editableFavorites.filter((f) => f.id !== id);
+    mutation.mutate(nextList);
+  };
 
-  if (!signedIn) {
-    return (
-      <div className="mx-auto max-w-lg px-4 py-20 text-center">
-        <h1 className="text-2xl">Connexion requise</h1>
-        <p className="mt-2 text-muted-foreground">Connectez-vous pour composer votre liste de favoris.</p>
-      </div>
-    );
-  }
+  const otherFavoritesWithImages = useMemo(() => {
+    if (!draft) return [];
+    return displayedFavorites.filter((f) => f.id !== draft.id && !!f.image_url && f.image_url.trim() !== '').map((f) => ({ id: f.id, name: f.label, category: f.category, image_url: f.image_url! }));
+  }, [displayedFavorites, draft]);
 
   return (
-    <div className="mx-auto max-w-3xl px-4 py-10">
-      <h1 className="text-3xl">Mes favoris</h1>
-      <p className="mt-2 text-muted-foreground">Ces raccourcis s'affichent sur votre page d'accueil. Pour une application, utilisez directement son lien d'accès.</p>
-
-      <ul className="mt-6 space-y-4">
-        {items.map((item, index) => (
-          <li key={item.id} className="surface space-y-3 p-3">
-            <div className="flex flex-wrap gap-2">
-              <input
-                value={item.label}
-                onChange={(e) => update(index, { label: e.target.value })}
-                placeholder="Intitulé"
-                className="w-full rounded-md border border-border bg-card px-2 py-1.5 text-sm sm:w-48"
-              />
-              <input
-                value={item.href}
-                onChange={(e) => update(index, { href: e.target.value })}
-                placeholder="https://… ou /chemin-interne"
-                className="w-full flex-1 rounded-md border border-border bg-card px-2 py-1.5 font-mono text-sm"
-              />
-              {/* catégorie combobox */}
-              <div className="relative min-w-[9rem]">
-                <input
-                  list={`fav-cats-${item.id}`}
-                  value={item.category}
-                  onChange={(e) => update(index, { category: e.target.value })}
-                  placeholder="Catégorie"
-                  className="w-full rounded-md border border-border bg-card px-2 py-1.5 text-sm"
-                />
-                <datalist id={`fav-cats-${item.id}`}>
-                  {allCategories.map((c) => (
-                    <option key={c} value={c} />
-                  ))}
-                </datalist>
-              </div>
-              <button
-                onClick={() => setItems(items.filter((_, i) => i !== index))}
-                className="self-start rounded-md border border-border p-2 text-muted-foreground hover:text-destructive"
-                aria-label="Supprimer"
-              >
-                <Trash2 className="size-4" />
-              </button>
-            </div>
-            <input
-              value={item.description}
-              onChange={(e) => update(index, { description: e.target.value })}
-              placeholder="Description (optionnelle)"
-              className="w-full rounded-md border border-border bg-card px-2 py-1.5 text-sm"
-            />
-          </li>
-        ))}
-      </ul>
-
-      <div className="mt-4 flex flex-wrap gap-3">
-        <button
-          onClick={() =>
-            setItems([
-              ...items,
-              {
-                id: crypto.randomUUID(),
-                label: '',
-                href: '',
-                kind: 'link',
-                position: items.length + 1,
-                category: '',
-                description: '',
-                tags: [],
-                visibility: 'public',
-                allowed_roles: [],
-              },
-            ])
-          }
-          className="inline-flex items-center gap-1.5 rounded-md border border-border px-3 py-2 text-sm"
-        >
-          <Plus className="size-4" /> Ajouter un favori
-        </button>
-        <button
-          onClick={() => mutation.mutate(items.filter((i) => i.label && i.href))}
-          disabled={mutation.isPending}
-          className="rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground disabled:opacity-60"
-        >
-          Enregistrer
-        </button>
+    <div className="mx-auto max-w-6xl px-4 py-10">
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div>
+          <h1 className="text-3xl">Favoris</h1>
+          <p className="mt-2 text-muted-foreground">
+            {displayedFavorites.length} favori(s) visibles avec vos droits actuels
+            {data.personal.length > 0 ? ` (dont ${data.personal.length} personnel(s))` : ''}.
+          </p>
+        </div>
+        {signedIn ? (
+          <button
+            type="button"
+            className={editing ? entryGhostBtnClass : entryPrimaryBtnClass}
+            onClick={() => {
+              setEditing((v) => !v);
+              setDraft(null);
+            }}
+          >
+            <Settings className="size-4" />
+            {editing ? 'Retour au catalogue' : 'Gérer mes favoris'}
+          </button>
+        ) : null}
       </div>
+
+      {editing && signedIn ? (
+        <div className="mt-6 space-y-4">
+          <button type="button" className={entryPrimaryBtnClass} onClick={() => setDraft(emptyFavoriteDraft(data.categories[0]?.name ?? 'Outils'))}>
+            <Plus className="size-4" /> Nouveau favori
+          </button>
+
+          {draft ? (
+            <EntryForm
+              kind="favorite"
+              title={editableFavorites.some((f) => f.id === draft.id) ? `Modifier « ${draft.name || 'Favori'} »` : 'Nouveau favori'}
+              values={draft}
+              categories={data.categories}
+              otherItemsWithImages={otherFavoritesWithImages}
+              media={data.media}
+              saving={mutation.isPending}
+              isExisting={editableFavorites.some((f) => f.id === draft.id)}
+              onChange={setDraft}
+              onSave={handleSaveDraft}
+              onDelete={() => handleDelete(draft.id)}
+              onCancel={() => setDraft(null)}
+            />
+          ) : null}
+
+          <ul className="grid gap-3 sm:grid-cols-2">
+            {[...editableFavorites]
+              .sort((a, b) => a.label.localeCompare(b.label, 'fr', { sensitivity: 'base' }))
+              .map((fav) => (
+                <EntryAdminCard
+                  key={fav.id}
+                  name={fav.label}
+                  category={fav.category}
+                  badge={fav.visibility === 'restricted' ? 'réservé' : 'public'}
+                  imageUrl={fav.image_url}
+                  pinnedToHome={fav.pinned_to_home}
+                  onEdit={() => setDraft(favoriteToFormValues(fav))}
+                  onDuplicate={() => setDraft({ ...favoriteToFormValues(fav), id: crypto.randomUUID() })}
+                  onDelete={() => handleDelete(fav.id)}
+                />
+              ))}
+          </ul>
+        </div>
+      ) : (
+        <>
+          <div className="mt-6 flex flex-col gap-3 sm:flex-row">
+            <input
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Filtrer par nom, description, tag…"
+              className="w-full rounded-md border border-border bg-card px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-ring"
+            />
+            <select value={category} onChange={(e) => setCategory(e.target.value)} className="rounded-md border border-border bg-card px-3 py-2 text-sm">
+              {categories.map((c) => (
+                <option key={c}>{c}</option>
+              ))}
+            </select>
+          </div>
+
+          <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {filtered.map((fav) => (
+              <CatalogCard key={fav.id} name={fav.label} href={fav.href} description={fav.description} category={fav.category} tags={fav.tags} imageUrl={fav.image_url} />
+            ))}
+          </div>
+
+          {filtered.length === 0 ? <p className="mt-10 text-sm text-muted-foreground">Aucun favori ne correspond à ce filtre.</p> : null}
+        </>
+      )}
     </div>
   );
 }

@@ -46,12 +46,14 @@ export interface AppEntry {
   description: string;
   category: string;
   url: string;
+  image_url?: string;
   tags: string[];
   container_name: string;
   visibility: Visibility;
   allowed_roles: string[];
   state: RunState;
   state_at: string;
+  pinned_to_home?: boolean;
 }
 
 export interface MediaItem {
@@ -72,9 +74,11 @@ export interface Favorite {
   position: number;
   category: string;
   description: string;
+  image_url?: string;
   tags: string[];
   visibility: Visibility;
   allowed_roles: string[];
+  pinned_to_home?: boolean;
 }
 
 export interface BackupEntry {
